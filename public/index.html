@@ -990,9 +990,9 @@
       const rMiles = Number(myLog.miles || 0);
       document.getElementById('my-run-count').textContent = `${rMiles.toFixed(2)} mi`;
       document.getElementById('my-run-bar').style.width = `${Math.min(100, (rMiles / mileTarget) * 100)}%`;
-      document.getElementById('my-run-subtitle').textContent = myLog.runName
+document.getElementById('my-run-subtitle').textContent = myLog.runName
         ? `Verified: ${myLog.runName}`
-        : `Upload today's run screenshot (≥ ${mileTarget.toFixed(2)} mi)`;
+        : `Upload today's run screenshot (${mileTarget.toFixed(2)} mi or more)`;
       document.getElementById('card-my-run').className = `rounded-2xl p-4 space-y-3 border transition-all ${
         myLog.runDone ? 'bg-emerald-950/25 border-emerald-500/50' : 'bg-zinc-900 border-zinc-800'
       }`;
