@@ -853,7 +853,7 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Verification failed');
 
-        if (data.passed) {
+if (data.passed) {
           await saveMyTodayLog({
             miles: data.miles,
             runDone: true,
@@ -864,12 +864,9 @@
           await syncToApexYear('running', data.miles, true);
           showToast(`Verified ${data.miles.toFixed(2)} mi (${data.paceDisplay || 'valid'}) — Run COMPLETE!`, 4500);
         } else {
-          if (data.miles > 0 && data.miles < target) {
-            await saveMyTodayLog({
-              miles: data.miles,
-              runDone: false,
-              runName: data.label,
-            });
+          // Rejected (walk, wrong date, short distance, etc.) — never log any miles
+          showToast(data.reason || 'Screenshot failed verification.', 5500);
+        });
           }
           showToast(data.reason || 'Screenshot failed verification.', 5500);
         }
