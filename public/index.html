@@ -484,7 +484,7 @@
     }
 
     // =========================================================================
-    // 5. LIVE AI PUSH-UP CAMERA (Anti-Cheat + Always-Visible Green/Red Skeleton)
+    // 5. LIVE AI PUSH-UP CAMERA (Smoothed Tracking + Rep-in-Progress Lock)
     // =========================================================================
     let poseInstance = null;
     let cameraStream = null;
@@ -494,12 +494,30 @@
     let topShoulderY = null;
     let topWristY = null;
     let lastRepTime = 0;
+    let plankLockedUntil = 0;
+    let activeSide = 'left';
+    let smoothed = {};
 
     function calculateAngle(a, b, c) {
       const rad = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
       let deg = Math.abs((rad * 180.0) / Math.PI);
       if (deg > 180) deg = 360 - deg;
       return deg;
+    }
+
+    function smoothPoint(key, pt, alpha = 0.32) {
+      if (!pt) return null;
+      const prev = smoothed[key];
+      if (!prev) {
+        smoothed[key] = { x: pt.x, y: pt.y, visibility: pt.visibility || 0 };
+      } else {
+        smoothed[key] = {
+          x: prev.x * (1 - alpha) + pt.x * alpha,
+          y: prev.y * (1 - alpha) + pt.y * alpha,
+          visibility: prev.visibility * 0.5 + (pt.visibility || 0) * 0.5,
+        };
+      }
+      return smoothed[key];
     }
 
     function setCameraVisualStatus(isGood, text) {
@@ -521,6 +539,9 @@
       topShoulderY = null;
       topWristY = null;
       lastRepTime = 0;
+      plankLockedUntil = 0;
+      activeSide = 'left';
+      smoothed = {};
       document.getElementById('ai-rep-counter').textContent = '0';
       setCameraVisualStatus(false, 'Full body side view (hands to ankles)');
       document.getElementById('modal-camera').classList.remove('hidden');
@@ -560,47 +581,67 @@
               return;
             }
 
-            // Pick whichever side of the body faces the camera more clearly
-            // Left: 11 shoulder, 13 elbow, 15 wrist, 23 hip, 25 knee, 27 ankle
-            // Right: 12 shoulder, 14 elbow, 16 wrist, 24 hip, 26 knee, 28 ankle
+            // 1. Side selection with hysteresis (stops left/right knee dot jumping)
             const leftIdx = [11, 13, 15, 23, 25, 27];
             const rightIdx = [12, 14, 16, 24, 26, 28];
             const leftVis = leftIdx.reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 6;
             const rightVis = rightIdx.reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 6;
-            const [sIdx, eIdx, wIdx, hIdx, kIdx, aIdx] = leftVis >= rightVis ? leftIdx : rightIdx;
 
-            const shoulder = lm[sIdx];
-            const elbow = lm[eIdx];
-            const wrist = lm[wIdx];
-            const hip = lm[hIdx];
-            const knee = lm[kIdx];
-            const ankle = lm[aIdx];
+            if (activeSide === 'left' && rightVis > leftVis + 0.15) {
+              activeSide = 'right';
+              smoothed = {};
+            } else if (activeSide === 'right' && leftVis > rightVis + 0.15) {
+              activeSide = 'left';
+              smoothed = {};
+            }
 
-            // 1. Check visibility of full body (hands to ankles)
+            const [sIdx, eIdx, wIdx, hIdx, kIdx, aIdx] = activeSide === 'left' ? leftIdx : rightIdx;
+
+            // Smooth landmarks so knee dot settles cleanly
+            const shoulder = smoothPoint('s', lm[sIdx], 0.35);
+            const elbow = smoothPoint('e', lm[eIdx], 0.35);
+            const wrist = smoothPoint('w', lm[wIdx], 0.35);
+            const hip = smoothPoint('h', lm[hIdx], 0.28);
+            const knee = smoothPoint('k', lm[kIdx], 0.22);
+            const ankle = smoothPoint('a', lm[aIdx], 0.22);
+
+            const now = Date.now();
             const armOk = Math.min(shoulder.visibility, elbow.visibility, wrist.visibility) >= 0.4;
-            const lowerBodyOk = (hip?.visibility || 0) >= 0.3 && (knee?.visibility || 0) >= 0.3 && (ankle?.visibility || 0) >= 0.25;
-            const allVisible = armOk && lowerBodyOk;
+            const hipOk = hip.visibility >= 0.3;
+            const legsVisible = knee.visibility >= 0.28 && ankle.visibility >= 0.22;
+            const allVisible = armOk && hipOk && legsVisible;
 
-            // 2. Form checks (only valid when all joints are visible)
-            const uprightSitting = (hip.y - shoulder.y) > 0.28;
+            // 2. Form checks
+            const uprightSitting = hipOk && (hip.y - shoulder.y) > 0.28;
             const handsPlanted = wrist.y >= shoulder.y - 0.04;
+            const elbowAngle = calculateAngle(shoulder, elbow, wrist);
             const plankAngle = calculateAngle(shoulder, hip, knee);
             const kneeAngle = calculateAngle(hip, knee, ankle);
-            const hipsBent = plankAngle < 145;
-            const kneesBent = kneeAngle < 155;
-            const kneesNotElevated = (ankle.y - knee.y) < 0.02;
+
+            const hipsBent = hipOk && knee.visibility >= 0.28 && plankAngle < 142;
+            const kneesBent = legsVisible && kneeAngle < 150;
+            const kneesNotElevated = legsVisible && (ankle.y - knee.y) < 0.015;
             const onKnees = kneesBent || kneesNotElevated;
 
-            const formValid = allVisible && !uprightSitting && handsPlanted && !hipsBent && !onKnees;
-            const elbowAngle = calculateAngle(shoulder, elbow, wrist);
+            // Full plank verified at top -> opens/refreshes 4.5s active rep window
+            const fullPlankGood = allVisible && !uprightSitting && handsPlanted && !hipsBent && !onKnees;
+            if (fullPlankGood) {
+              plankLockedUntil = now + 4500;
+            } else if (onKnees && knee.visibility >= 0.45 && ankle.visibility >= 0.45) {
+              // Immediately cancel lock if knees clearly drop to the floor in view
+              plankLockedUntil = 0;
+            }
 
-            // 3. ALWAYS draw high-contrast skeleton (Neon Green = Good, Bright Red = Blocked)
+            // Rep-in-progress grace mode: while locked, knee/ankle can drop out of view at the bottom
+            const repInProgress = now <= plankLockedUntil;
+            const formValid = fullPlankGood || (repInProgress && armOk && handsPlanted && !uprightSitting);
+
+            // 3. Draw high-contrast skeleton (Neon Green = Good/Locked, Bright Red = Blocked)
             const mainColor = formValid ? '#22C55E' : '#EF4444';
             const glowColor = formValid ? 'rgba(34, 197, 94, 0.85)' : 'rgba(239, 68, 68, 0.85)';
 
             const drawSegment = (p1, p2) => {
-              if (!p1 || !p2 || (p1.visibility || 0) < 0.15 || (p2.visibility || 0) < 0.15) return;
-              // Dark outer stroke for contrast
+              if (!p1 || !p2 || p1.visibility < 0.15 || p2.visibility < 0.15) return;
               ctx.save();
               ctx.lineCap = 'round';
               ctx.strokeStyle = 'rgba(0,0,0,0.75)';
@@ -610,7 +651,6 @@
               ctx.lineTo(p2.x * canvas.width, p2.y * canvas.height);
               ctx.stroke();
 
-              // Main green/red glowing line
               ctx.shadowColor = glowColor;
               ctx.shadowBlur = 12;
               ctx.strokeStyle = mainColor;
@@ -629,7 +669,7 @@
             drawSegment(knee, ankle);
 
             [shoulder, elbow, wrist, hip, knee, ankle].forEach((pt) => {
-              if (!pt || (pt.visibility || 0) < 0.15) return;
+              if (!pt || pt.visibility < 0.15) return;
               ctx.save();
               ctx.beginPath();
               ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 8, 0, 2 * Math.PI);
@@ -642,42 +682,27 @@
             });
 
             // 4. Status messaging & early exit if form is red
-            if (!allVisible) {
+            if (!formValid) {
               pushupStage = 'up';
               topShoulderY = null;
-              setCameraVisualStatus(false, 'Show full body (hands to ankles)');
-              return;
-            }
-            if (uprightSitting) {
-              pushupStage = 'up';
-              topShoulderY = null;
-              setCameraVisualStatus(false, 'Get into plank (no sitting!)');
-              return;
-            }
-            if (onKnees) {
-              pushupStage = 'up';
-              topShoulderY = null;
-              setCameraVisualStatus(false, `Get off your knees! (leg ${Math.round(kneeAngle)}°)`);
-              return;
-            }
-            if (hipsBent) {
-              pushupStage = 'up';
-              topShoulderY = null;
-              setCameraVisualStatus(false, `Straighten core (${Math.round(plankAngle)}°)`);
-              return;
-            }
-            if (!handsPlanted) {
-              pushupStage = 'up';
-              topShoulderY = null;
-              setCameraVisualStatus(false, 'Keep hands planted on the floor');
+              if (uprightSitting) {
+                setCameraVisualStatus(false, 'Get into plank (no sitting!)');
+              } else if (onKnees) {
+                setCameraVisualStatus(false, `Get off your knees! (leg ${Math.round(kneeAngle)}°)`);
+              } else if (hipsBent) {
+                setCameraVisualStatus(false, `Straighten core (${Math.round(plankAngle)}°)`);
+              } else if (!handsPlanted) {
+                setCameraVisualStatus(false, 'Keep hands planted on the floor');
+              } else {
+                setCameraVisualStatus(false, 'Lock plank at top (hands to ankles)');
+              }
               return;
             }
 
-            // 5. Rep counter (only runs when form is GREEN)
+            // 5. Rep counter (runs when plank is valid OR rep-in-progress lock is active)
             if (elbowAngle >= 145) {
               if (pushupStage === 'down') {
-                const now = Date.now();
-                const wristStable = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.10;
+                const wristStable = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.11;
                 if (wristStable && now - lastRepTime >= 500) {
                   setReps++;
                   lastRepTime = now;
@@ -685,23 +710,25 @@
                   setCameraVisualStatus(true, `REP #${setReps} COUNTED!`);
                 }
               } else {
-                setCameraVisualStatus(true, `GOOD FORM (${Math.round(elbowAngle)}°) — Go down`);
+                setCameraVisualStatus(true, `PLANK LOCKED (${Math.round(elbowAngle)}°) — Go down`);
               }
               pushupStage = 'up';
               topShoulderY = shoulder.y;
               topWristY = wrist.y;
             } else if (elbowAngle <= 100 && pushupStage === 'up') {
-              const shoulderDropped = topShoulderY !== null && (shoulder.y - topShoulderY) >= 0.035;
-              const wristAnchored = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.10;
+              const shoulderDropped = topShoulderY !== null && (shoulder.y - topShoulderY) >= 0.032;
+              const wristAnchored = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.11;
 
               if (shoulderDropped && wristAnchored) {
                 pushupStage = 'down';
-                setCameraVisualStatus(true, `DOWN (${Math.round(elbowAngle)}°) — Push up!`);
+                plankLockedUntil = Math.max(plankLockedUntil, now + 3500);
+                setCameraVisualStatus(true, `REP IN PROGRESS • DOWN (${Math.round(elbowAngle)}°) — Push up!`);
               } else {
                 setCameraVisualStatus(true, 'Drop chest lower (keep hands planted)');
               }
             } else {
-              setCameraVisualStatus(true, `GOOD FORM • ${pushupStage.toUpperCase()} (${Math.round(elbowAngle)}°)`);
+              const label = pushupStage === 'down' ? 'PUSHING UP' : 'GOING DOWN';
+              setCameraVisualStatus(true, `REP IN PROGRESS • ${label} (${Math.round(elbowAngle)}°)`);
             }
           });
         }
