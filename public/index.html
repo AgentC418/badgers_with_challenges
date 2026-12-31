@@ -211,7 +211,111 @@
         </div>
       </section>
 
-      <!-- ==================== TAB 2: LEADERBOARD ==================== -->
+      <!-- ==================== TAB 2: STATS & ANALYTICS ==================== -->
+      <section id="tab-stats" class="tab-panel hidden space-y-5">
+        <!-- KPI Summary Grid -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-3.5">
+            <div class="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
+              <i data-lucide="award" class="w-3.5 h-3.5 text-amber-400"></i> My Best Streak
+            </div>
+            <div id="stat-my-best-streak" class="text-2xl font-black text-white mt-1">0 <span class="text-xs font-medium text-zinc-400">days</span></div>
+          </div>
+          <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-3.5">
+            <div class="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i> Squad Perfect Days
+            </div>
+            <div id="stat-squad-perfect" class="text-2xl font-black text-white mt-1">0</div>
+          </div>
+          <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-3.5">
+            <div class="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
+              <i data-lucide="footprints" class="w-3.5 h-3.5 text-[#E61E26]"></i> Squad Miles
+            </div>
+            <div id="stat-squad-miles" class="text-2xl font-black text-white mt-1">0.0 <span class="text-xs font-medium text-zinc-400">mi</span></div>
+          </div>
+          <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-3.5">
+            <div class="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
+              <i data-lucide="dumbbell" class="w-3.5 h-3.5 text-[#E61E26]"></i> Squad Push-Ups
+            </div>
+            <div id="stat-squad-pushups" class="text-2xl font-black text-white mt-1">0</div>
+          </div>
+        </div>
+
+        <!-- Yearly Personal Goal Banners -->
+        <div class="rounded-2xl bg-zinc-900 border border-[#C5050C]/35 p-4 space-y-3">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                <i data-lucide="dumbbell" class="w-4 h-4 text-[#E61E26]"></i>
+                My Yearly Push-Ups
+              </span>
+              <span id="stat-my-pushups-goal" class="text-xs font-extrabold text-[#E61E26]">0 / 66,795</span>
+            </div>
+            <div class="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
+              <div id="stat-my-pushups-bar" class="h-full bg-gradient-to-r from-[#9B0000] to-[#E61E26] rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                <i data-lucide="footprints" class="w-4 h-4 text-[#E61E26]"></i>
+                My Yearly Run the Date
+              </span>
+              <span id="stat-my-miles-goal" class="text-xs font-extrabold text-[#E61E26]">0.00 / 2,439.38 mi</span>
+            </div>
+            <div class="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
+              <div id="stat-my-miles-bar" class="h-full bg-gradient-to-r from-[#9B0000] to-[#E61E26] rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Range Selector for Race Charts -->
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-[11px] font-bold uppercase tracking-widest text-zinc-400">Head-to-Head Pace Charts</h2>
+          <div class="flex bg-zinc-900 rounded-lg p-0.5 border border-zinc-800 text-[11px] font-bold">
+            <button data-stats-range="7" class="stats-range-btn px-2.5 py-1 rounded-md bg-[#C5050C] text-white transition">7D</button>
+            <button data-stats-range="30" class="stats-range-btn px-2.5 py-1 rounded-md text-zinc-400 hover:text-white transition">30D</button>
+            <button data-stats-range="all" class="stats-range-btn px-2.5 py-1 rounded-md text-zinc-400 hover:text-white transition">All</button>
+          </div>
+        </div>
+
+        <!-- Chart 1: Cumulative Miles Race vs Pace -->
+        <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4">
+          <h3 class="text-sm font-extrabold text-white mb-1">Miles Race vs. Target Pace</h3>
+          <p class="text-[11px] text-zinc-400 mb-3">Cumulative miles logged over the selected window</p>
+          <div class="h-52 relative"><canvas id="chart-race-miles"></canvas></div>
+        </div>
+
+        <!-- Chart 2: Cumulative Push-Ups Race vs Pace -->
+        <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4">
+          <h3 class="text-sm font-extrabold text-white mb-1">Push-Ups Race vs. Target Pace</h3>
+          <p class="text-[11px] text-zinc-400 mb-3">Cumulative reps logged over the selected window</p>
+          <div class="h-52 relative"><canvas id="chart-race-pushups"></canvas></div>
+        </div>
+
+        <!-- Chart 3: Squad Consistency Comparison -->
+        <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4">
+          <h3 class="text-sm font-extrabold text-white mb-1">Squad Consistency (%)</h3>
+          <p class="text-[11px] text-zinc-400 mb-3">Completion rate across all active challenge days</p>
+          <div class="h-52 relative"><canvas id="chart-consistency"></canvas></div>
+        </div>
+
+        <!-- Chart 4: Overachiever Bonus Miles -->
+        <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4">
+          <h3 class="text-sm font-extrabold text-white mb-1">Overachiever Bonus Miles</h3>
+          <p class="text-[11px] text-zinc-400 mb-3">Total extra miles run above daily required minimums</p>
+          <div class="h-44 relative"><canvas id="chart-bonus-miles"></canvas></div>
+        </div>
+
+        <!-- Chart 5: Day-of-Week Squad Performance -->
+        <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4">
+          <h3 class="text-sm font-extrabold text-white mb-1">Day-of-Week Squad Performance</h3>
+          <p class="text-[11px] text-zinc-400 mb-3">Average squad completion % by day of the week</p>
+          <div class="h-44 relative"><canvas id="chart-dow"></canvas></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: LEADERBOARD ==================== -->
       <section id="tab-leaderboard" class="tab-panel hidden space-y-5">
         <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3">
           <h2 class="text-sm font-extrabold text-white flex items-center gap-2">
@@ -233,12 +337,16 @@
       </section>
     </main>
 
-    <!-- BOTTOM NAV -->
-    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md glass-nav border-t border-zinc-800/90 px-4 py-2 z-40">
-      <div class="grid grid-cols-2 gap-2">
+    <!-- BOTTOM NAV (3 Tabs) -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md glass-nav border-t border-zinc-800/90 px-3 py-2 z-40">
+      <div class="grid grid-cols-3 gap-1.5">
         <button data-tab="today" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[#E61E26] bg-[#C5050C]/15 font-bold transition">
           <i data-lucide="users" class="w-5 h-5 mb-0.5"></i>
-          <span class="text-[10px]">Today &amp; Squad</span>
+          <span class="text-[10px]">Today</span>
+        </button>
+        <button data-tab="stats" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-zinc-400 hover:text-zinc-200 font-semibold transition">
+          <i data-lucide="bar-chart-3" class="w-5 h-5 mb-0.5"></i>
+          <span class="text-[10px]">Stats</span>
         </button>
         <button data-tab="leaderboard" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-zinc-400 hover:text-zinc-200 font-semibold transition">
           <i data-lucide="trophy" class="w-5 h-5 mb-0.5"></i>
@@ -337,6 +445,9 @@
     // =========================================================================
     const VAPID_PUBLIC_KEY = "BDMaAY9-n3O1oYpKCCJPPLZEjwiBgjT8iV9EAHr0WHW0-BS08vNBMbwVufKQADLvcmKhlbcn39m927NHlxNZlW0";
     const APEX_APP_ID = "apex-year-habit-tracker";
+    const YEARLY_PUSHUP_GOAL = 66795;
+    const YEARLY_MILEAGE_GOAL = 2439.38;
+    const SQUAD_COLORS = ['#E61E26', '#F4F4F5', '#F59E0B', '#38BDF8', '#10B981'];
 
     const firebaseConfig = {
       apiKey: "AIzaSyC9fBNt7c4luxS0JksHtQJhzkCGxUoAirA",
@@ -361,10 +472,18 @@
       todayLogs: {},
       allLogs: {},
       currentTab: 'today',
+      statsRange: '7',
     };
 
     let chartMiles = null;
     let chartPushups = null;
+    const statsCharts = {
+      raceMiles: null,
+      racePushups: null,
+      consistency: null,
+      bonusMiles: null,
+      dow: null,
+    };
 
     function getLocalDateStr(date = new Date()) {
       const y = date.getFullYear();
@@ -420,7 +539,7 @@
     }
 
     // =========================================================================
-    // 4. DATA SUBSCRIPTIONS & WRITES
+    // 4. DATA SUBSCRIPTIONS, WRITES & STREAK HELPERS
     // =========================================================================
     function subscribeSquadData() {
       const todayStr = getLocalDateStr();
@@ -481,6 +600,39 @@
         }
       }
       return streak;
+    }
+
+    function getUserBestStreak(uid) {
+      const logs = state.allLogs[uid] || {};
+      const sortedDates = Object.keys(logs).sort();
+      let best = 0;
+      let run = 0;
+      let prevTime = null;
+
+      for (const ds of sortedDates) {
+        if (logs[ds]?.pushupsDone && logs[ds]?.runDone) {
+          const t = new Date(ds + 'T00:00:00').getTime();
+          if (prevTime !== null && Math.round((t - prevTime) / 86400000) === 1) {
+            run++;
+          } else {
+            run = 1;
+          }
+          if (run > best) best = run;
+          prevTime = t;
+        } else {
+          run = 0;
+          prevTime = null;
+        }
+      }
+      return best;
+    }
+
+    function getAllLoggedDatesSorted() {
+      const set = new Set();
+      Object.values(state.allLogs).forEach((userLogs) => {
+        Object.keys(userLogs).forEach((ds) => set.add(ds));
+      });
+      return Array.from(set).sort();
     }
 
     // =========================================================================
@@ -581,7 +733,6 @@
               return;
             }
 
-            // 1. Side selection with hysteresis (stops left/right knee dot jumping)
             const leftIdx = [11, 13, 15, 23, 25, 27];
             const rightIdx = [12, 14, 16, 24, 26, 28];
             const leftVis = leftIdx.reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 6;
@@ -610,7 +761,6 @@
             const legsVisible = knee.visibility >= 0.28 && ankle.visibility >= 0.22;
             const allVisible = armOk && hipOk && legsVisible;
 
-            // 2. Form checks
             const uprightSitting = hipOk && (hip.y - shoulder.y) > 0.28;
             const handsPlanted = wrist.y >= shoulder.y - 0.04;
             const elbowAngle = calculateAngle(shoulder, elbow, wrist);
@@ -622,7 +772,6 @@
             const kneesNotElevated = legsVisible && (ankle.y - knee.y) < 0.015;
             const onKnees = kneesBent || kneesNotElevated;
 
-            // Full plank verified at top -> opens/refreshes 4.5s active rep window
             const fullPlankGood = allVisible && !uprightSitting && handsPlanted && !hipsBent && !onKnees;
             if (fullPlankGood) {
               plankLockedUntil = now + 4500;
@@ -630,11 +779,9 @@
               plankLockedUntil = 0;
             }
 
-            // Rep-in-progress grace mode: while locked, knee/ankle can drop out of view at the bottom
             const repInProgress = now <= plankLockedUntil;
             const formValid = fullPlankGood || (repInProgress && armOk && handsPlanted && !uprightSitting);
 
-            // 3. Draw high-contrast skeleton (Neon Green = Good/Locked, Bright Red = Blocked)
             const mainColor = formValid ? '#22C55E' : '#EF4444';
             const glowColor = formValid ? 'rgba(34, 197, 94, 0.85)' : 'rgba(239, 68, 68, 0.85)';
 
@@ -679,7 +826,6 @@
               ctx.restore();
             });
 
-            // 4. Status messaging & early exit if form is red
             if (!formValid) {
               pushupStage = 'up';
               topShoulderY = null;
@@ -697,7 +843,6 @@
               return;
             }
 
-            // 5. Rep counter (runs when plank is valid OR rep-in-progress lock is active)
             if (elbowAngle >= 145) {
               if (pushupStage === 'down') {
                 const wristStable = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.11;
@@ -862,7 +1007,6 @@
           await syncToApexYear('running', data.miles, true);
           showToast(`Verified ${data.miles.toFixed(2)} mi (${data.paceDisplay || 'valid'}) — Run COMPLETE!`, 4500);
         } else {
-          // Rejected (walk, wrong date, short distance, etc.) — never log any miles
           showToast(data.reason || 'Screenshot failed verification.', 5500);
         }
       } catch (err) {
@@ -943,7 +1087,7 @@
     }
 
     // =========================================================================
-    // 8. RENDERING
+    // 8. RENDERING: TODAY, STATS & LEADERBOARD
     // =========================================================================
     function renderAll() {
       if (!state.user) return;
@@ -990,7 +1134,7 @@
       const rMiles = Number(myLog.miles || 0);
       document.getElementById('my-run-count').textContent = `${rMiles.toFixed(2)} mi`;
       document.getElementById('my-run-bar').style.width = `${Math.min(100, (rMiles / mileTarget) * 100)}%`;
-document.getElementById('my-run-subtitle').textContent = myLog.runName
+      document.getElementById('my-run-subtitle').textContent = myLog.runName
         ? `Verified: ${myLog.runName}`
         : `Upload today's run screenshot (${mileTarget.toFixed(2)} mi or more)`;
       document.getElementById('card-my-run').className = `rounded-2xl p-4 space-y-3 border transition-all ${
@@ -1055,8 +1199,270 @@ document.getElementById('my-run-subtitle').textContent = myLog.runName
         btn.addEventListener('click', () => nudgeFriend(btn.dataset.nudge, btn.dataset.name));
       });
 
+      if (state.currentTab === 'stats') renderStatsTab();
       if (state.currentTab === 'leaderboard') renderLeaderboard();
       lucide.createIcons();
+    }
+
+    function renderStatsTab() {
+      if (!state.user) return;
+      const uids = Object.keys(state.members);
+      const allDates = getAllLoggedDatesSorted();
+
+      // 1. KPIs & Yearly Personal Goals
+      const myBest = getUserBestStreak(state.user.uid);
+      let squadMiles = 0;
+      let squadPushups = 0;
+      let myMiles = 0;
+      let myPushups = 0;
+
+      uids.forEach((uid) => {
+        const logs = Object.values(state.allLogs[uid] || {});
+        const mTotal = logs.reduce((s, l) => s + Number(l.miles || 0), 0);
+        const pTotal = logs.reduce((s, l) => s + (l.pushups || 0), 0);
+        squadMiles += mTotal;
+        squadPushups += pTotal;
+        if (uid === state.user.uid) {
+          myMiles = mTotal;
+          myPushups = pTotal;
+        }
+      });
+
+      let squadPerfectDays = 0;
+      if (uids.length > 0) {
+        allDates.forEach((ds) => {
+          const allLocked = uids.every((uid) => {
+            const l = state.allLogs[uid]?.[ds];
+            return l?.pushupsDone && l?.runDone;
+          });
+          if (allLocked) squadPerfectDays++;
+        });
+      }
+
+      document.getElementById('stat-my-best-streak').innerHTML = `${myBest} <span class="text-xs font-medium text-zinc-400">days</span>`;
+      document.getElementById('stat-squad-perfect').textContent = squadPerfectDays;
+      document.getElementById('stat-squad-miles').innerHTML = `${squadMiles.toFixed(1)} <span class="text-xs font-medium text-zinc-400">mi</span>`;
+      document.getElementById('stat-squad-pushups').textContent = squadPushups.toLocaleString();
+
+      document.getElementById('stat-my-pushups-goal').textContent = `${myPushups.toLocaleString()} / ${YEARLY_PUSHUP_GOAL.toLocaleString()}`;
+      document.getElementById('stat-my-pushups-bar').style.width = `${Math.min(100, (myPushups / YEARLY_PUSHUP_GOAL) * 100)}%`;
+      document.getElementById('stat-my-miles-goal').textContent = `${myMiles.toFixed(2)} / ${YEARLY_MILEAGE_GOAL.toLocaleString()} mi`;
+      document.getElementById('stat-my-miles-bar').style.width = `${Math.min(100, (myMiles / YEARLY_MILEAGE_GOAL) * 100)}%`;
+
+      // Common Chart.js defaults
+      Chart.defaults.color = '#A1A1AA';
+      Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
+      Chart.defaults.font.family = 'Inter, sans-serif';
+
+      // Build date window for Race Charts
+      const today = new Date();
+      let daysCount = state.statsRange === '7' ? 7 : state.statsRange === '30' ? 30 : Math.max(7, allDates.length);
+      const windowDates = [];
+      const windowLabels = [];
+      for (let i = daysCount - 1; i >= 0; i--) {
+        const d = new Date(today);
+        d.setDate(d.getDate() - i);
+        windowDates.push(d);
+        windowLabels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+      }
+
+      // 2. Chart 1 & 2: Cumulative Miles Race & Push-Ups Race vs. Pace
+      const milesPace = [];
+      const pushupsPace = [];
+      let cumTargetMiles = 0;
+      let cumTargetPushups = 0;
+      windowDates.forEach((d) => {
+        cumTargetMiles += getDailyMileageTarget(d);
+        cumTargetPushups += getDayOfYear(d);
+        milesPace.push(Number(cumTargetMiles.toFixed(2)));
+        pushupsPace.push(cumTargetPushups);
+      });
+
+      const milesDatasets = uids.map((uid, idx) => {
+        const color = SQUAD_COLORS[idx % SQUAD_COLORS.length];
+        let cum = 0;
+        const data = windowDates.map((d) => {
+          const ds = getLocalDateStr(d);
+          cum += Number(state.allLogs[uid]?.[ds]?.miles || 0);
+          return Number(cum.toFixed(2));
+        });
+        return {
+          label: (state.members[uid].name || 'Badger').split(' ')[0],
+          data,
+          borderColor: color,
+          backgroundColor: color,
+          tension: 0.3,
+          pointRadius: 2.5,
+          borderWidth: 2.5,
+          fill: false,
+        };
+      });
+      milesDatasets.push({
+        label: 'Target Pace',
+        data: milesPace,
+        borderColor: '#52525B',
+        borderDash: [5, 5],
+        pointRadius: 0,
+        borderWidth: 2,
+        fill: false,
+      });
+
+      if (statsCharts.raceMiles) statsCharts.raceMiles.destroy();
+      statsCharts.raceMiles = new Chart(document.getElementById('chart-race-miles'), {
+        type: 'line',
+        data: { labels: windowLabels, datasets: milesDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: { x: { ticks: { maxTicksLimit: 6 } } },
+        },
+      });
+
+      const pushupsDatasets = uids.map((uid, idx) => {
+        const color = SQUAD_COLORS[idx % SQUAD_COLORS.length];
+        let cum = 0;
+        const data = windowDates.map((d) => {
+          const ds = getLocalDateStr(d);
+          cum += Number(state.allLogs[uid]?.[ds]?.pushups || 0);
+          return cum;
+        });
+        return {
+          label: (state.members[uid].name || 'Badger').split(' ')[0],
+          data,
+          borderColor: color,
+          backgroundColor: color,
+          tension: 0.3,
+          pointRadius: 2.5,
+          borderWidth: 2.5,
+          fill: false,
+        };
+      });
+      pushupsDatasets.push({
+        label: 'Target Pace',
+        data: pushupsPace,
+        borderColor: '#52525B',
+        borderDash: [5, 5],
+        pointRadius: 0,
+        borderWidth: 2,
+        fill: false,
+      });
+
+      if (statsCharts.racePushups) statsCharts.racePushups.destroy();
+      statsCharts.racePushups = new Chart(document.getElementById('chart-race-pushups'), {
+        type: 'line',
+        data: { labels: windowLabels, datasets: pushupsDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: { x: { ticks: { maxTicksLimit: 6 } } },
+        },
+      });
+
+      // 3. Chart 3: Squad Consistency (%)
+      const totalDays = Math.max(1, allDates.length);
+      const memberLabels = uids.map((uid) => (state.members[uid].name || 'Badger').split(' ')[0]);
+      const pushupPct = uids.map((uid) => {
+        const hits = allDates.filter((ds) => state.allLogs[uid]?.[ds]?.pushupsDone).length;
+        return Math.round((hits / totalDays) * 100);
+      });
+      const runPct = uids.map((uid) => {
+        const hits = allDates.filter((ds) => state.allLogs[uid]?.[ds]?.runDone).length;
+        return Math.round((hits / totalDays) * 100);
+      });
+      const bothPct = uids.map((uid) => {
+        const hits = allDates.filter((ds) => state.allLogs[uid]?.[ds]?.pushupsDone && state.allLogs[uid]?.[ds]?.runDone).length;
+        return Math.round((hits / totalDays) * 100);
+      });
+
+      if (statsCharts.consistency) statsCharts.consistency.destroy();
+      statsCharts.consistency = new Chart(document.getElementById('chart-consistency'), {
+        type: 'bar',
+        data: {
+          labels: memberLabels,
+          datasets: [
+            { label: 'Push-Ups %', data: pushupPct, backgroundColor: '#C5050C', borderRadius: 6 },
+            { label: 'Run %', data: runPct, backgroundColor: '#F59E0B', borderRadius: 6 },
+            { label: 'Both %', data: bothPct, backgroundColor: '#10B981', borderRadius: 6 },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: { y: { min: 0, max: 100, ticks: { callback: (v) => v + '%' } } },
+        },
+      });
+
+      // 4. Chart 4: Overachiever Bonus Miles
+      const bonusData = uids.map((uid) => {
+        let extra = 0;
+        const userLogs = state.allLogs[uid] || {};
+        Object.entries(userLogs).forEach(([ds, log]) => {
+          if (log.runDone && log.miles > 0) {
+            const target = getDailyMileageTarget(new Date(ds + 'T00:00:00'));
+            extra += Math.max(0, Number(log.miles) - target);
+          }
+        });
+        return Number(extra.toFixed(2));
+      });
+
+      if (statsCharts.bonusMiles) statsCharts.bonusMiles.destroy();
+      statsCharts.bonusMiles = new Chart(document.getElementById('chart-bonus-miles'), {
+        type: 'bar',
+        data: {
+          labels: memberLabels,
+          datasets: [{
+            label: 'Bonus Miles',
+            data: bonusData,
+            backgroundColor: uids.map((_, i) => SQUAD_COLORS[i % SQUAD_COLORS.length]),
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { ticks: { callback: (v) => `+${v} mi` } } },
+        },
+      });
+
+      // 5. Chart 5: Day-of-Week Squad Performance
+      const dowTotals = [0, 0, 0, 0, 0, 0, 0];
+      const dowCounts = [0, 0, 0, 0, 0, 0, 0];
+      allDates.forEach((ds) => {
+        const d = new Date(ds + 'T00:00:00');
+        const idx = (d.getDay() + 6) % 7; // Mon=0 .. Sun=6
+        let possible = uids.length * 2;
+        let done = 0;
+        uids.forEach((uid) => {
+          const l = state.allLogs[uid]?.[ds];
+          if (l?.pushupsDone) done++;
+          if (l?.runDone) done++;
+        });
+        if (possible > 0) {
+          dowTotals[idx] += (done / possible) * 100;
+          dowCounts[idx]++;
+        }
+      });
+      const dowAvg = dowTotals.map((sum, i) => (dowCounts[i] ? Math.round(sum / dowCounts[i]) : 0));
+
+      if (statsCharts.dow) statsCharts.dow.destroy();
+      statsCharts.dow = new Chart(document.getElementById('chart-dow'), {
+        type: 'bar',
+        data: {
+          labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          datasets: [{ data: dowAvg, backgroundColor: '#E61E26', borderRadius: 6 }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { min: 0, max: 100, ticks: { callback: (v) => v + '%' } } },
+        },
+      });
     }
 
     function renderLeaderboard() {
@@ -1181,6 +1587,19 @@ document.getElementById('my-run-subtitle').textContent = myLog.runName
       }
     });
 
+    // Stats range buttons (7D / 30D / All)
+    document.querySelectorAll('.stats-range-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.statsRange = btn.dataset.statsRange;
+        document.querySelectorAll('.stats-range-btn').forEach((b) => {
+          b.className = `stats-range-btn px-2.5 py-1 rounded-md transition ${
+            b.dataset.statsRange === state.statsRange ? 'bg-[#C5050C] text-white' : 'text-zinc-400 hover:text-white'
+          }`;
+        });
+        renderStatsTab();
+      });
+    });
+
     // Tab switching
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1193,6 +1612,7 @@ document.getElementById('my-run-subtitle').textContent = myLog.runName
             active ? 'text-[#E61E26] bg-[#C5050C]/15 font-bold' : 'text-zinc-400 hover:text-zinc-200 font-semibold'
           }`;
         });
+        if (state.currentTab === 'stats') renderStatsTab();
         if (state.currentTab === 'leaderboard') renderLeaderboard();
       });
     });
