@@ -250,25 +250,25 @@
 
   <!-- ==================== FULLSCREEN AI PUSH-UP CAMERA MODAL ==================== -->
   <div id="modal-camera" class="fixed inset-0 z-50 bg-black hidden flex-col">
-    <div class="relative flex-1 overflow-hidden flex items-center justify-center">
+    <div id="camera-form-ring" class="relative flex-1 overflow-hidden flex items-center justify-center border-4 border-red-600 transition-colors duration-200">
       <video id="pose-video" playsinline muted class="absolute inset-0 w-full h-full object-cover scale-x-[-1]"></video>
-      <canvas id="pose-canvas" class="absolute inset-0 w-full h-full object-cover scale-x-[-1]"></canvas>
+      <canvas id="pose-canvas" class="absolute inset-0 w-full h-full object-cover scale-x-[-1] pointer-events-none"></canvas>
 
       <!-- Top Overlay -->
-      <div class="absolute top-4 inset-x-4 flex items-center justify-between z-10">
-        <div class="px-3.5 py-2 rounded-2xl bg-black/75 border border-zinc-700 backdrop-blur-md">
+      <div class="absolute top-4 inset-x-4 flex items-start justify-between gap-2 z-10">
+        <div class="px-3.5 py-2 rounded-2xl bg-black/80 border border-zinc-700 backdrop-blur-md">
           <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Live AI Set</div>
           <div id="ai-rep-counter" class="text-4xl font-black text-white leading-none mt-0.5">0</div>
         </div>
-        <div class="px-3 py-1.5 rounded-xl bg-black/75 border border-[#C5050C]/60 text-xs font-bold text-white" id="ai-phase-badge">
-          Get in plank (side view)
+        <div id="ai-phase-badge" class="px-3 py-2 rounded-xl bg-red-600/90 border border-red-400 text-xs font-extrabold text-white shadow-lg max-w-[60%] text-right">
+          Full body side view (hands to ankles)
         </div>
       </div>
 
       <!-- Privacy Note -->
-      <div class="absolute bottom-24 inset-x-4 text-center z-10">
-        <span class="px-3 py-1 rounded-full bg-black/70 text-[10px] text-zinc-300 border border-zinc-800">
-          Processed live on-device • Video is never saved or uploaded
+      <div class="absolute bottom-4 inset-x-4 text-center z-10">
+        <span class="px-3 py-1 rounded-full bg-black/75 text-[10px] text-zinc-200 border border-zinc-800">
+          Green lines = Good form • Red lines = Fix form • Video never saved
         </span>
       </div>
     </div>
@@ -484,7 +484,7 @@
     }
 
     // =========================================================================
-    // 5. LIVE AI PUSH-UP CAMERA (Anti-Cheat: Blocks Sitting & Knee Push-Ups)
+    // 5. LIVE AI PUSH-UP CAMERA (Anti-Cheat + Always-Visible Green/Red Skeleton)
     // =========================================================================
     let poseInstance = null;
     let cameraStream = null;
@@ -502,6 +502,19 @@
       return deg;
     }
 
+    function setCameraVisualStatus(isGood, text) {
+      const badge = document.getElementById('ai-phase-badge');
+      const ring = document.getElementById('camera-form-ring');
+      badge.textContent = text;
+      if (isGood) {
+        badge.className = 'px-3 py-2 rounded-xl bg-emerald-600/95 border border-emerald-300 text-xs font-extrabold text-white shadow-lg max-w-[60%] text-right';
+        ring.className = 'relative flex-1 overflow-hidden flex items-center justify-center border-4 border-emerald-500 transition-colors duration-200';
+      } else {
+        badge.className = 'px-3 py-2 rounded-xl bg-red-600/95 border border-red-400 text-xs font-extrabold text-white shadow-lg max-w-[60%] text-right';
+        ring.className = 'relative flex-1 overflow-hidden flex items-center justify-center border-4 border-red-600 transition-colors duration-200';
+      }
+    }
+
     async function startPushupCamera() {
       setReps = 0;
       pushupStage = 'up';
@@ -509,7 +522,7 @@
       topWristY = null;
       lastRepTime = 0;
       document.getElementById('ai-rep-counter').textContent = '0';
-      document.getElementById('ai-phase-badge').textContent = 'Get in full plank (side view)';
+      setCameraVisualStatus(false, 'Full body side view (hands to ankles)');
       document.getElementById('modal-camera').classList.remove('hidden');
       document.getElementById('modal-camera').classList.add('flex');
 
@@ -541,10 +554,9 @@
             canvas.height = video.videoHeight || 480;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-            const badge = document.getElementById('ai-phase-badge');
             const lm = results.poseLandmarks;
             if (!lm) {
-              badge.textContent = 'Step into frame';
+              setCameraVisualStatus(false, 'Step into frame (side view)');
               return;
             }
 
@@ -553,8 +565,8 @@
             // Right: 12 shoulder, 14 elbow, 16 wrist, 24 hip, 26 knee, 28 ankle
             const leftIdx = [11, 13, 15, 23, 25, 27];
             const rightIdx = [12, 14, 16, 24, 26, 28];
-            const leftVis = leftIdx.slice(0, 5).reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 5;
-            const rightVis = rightIdx.slice(0, 5).reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 5;
+            const leftVis = leftIdx.reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 6;
+            const rightVis = rightIdx.reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 6;
             const [sIdx, eIdx, wIdx, hIdx, kIdx, aIdx] = leftVis >= rightVis ? leftIdx : rightIdx;
 
             const shoulder = lm[sIdx];
@@ -564,92 +576,104 @@
             const knee = lm[kIdx];
             const ankle = lm[aIdx];
 
-            // 1. Require upper body + hip & knee with forgiving 0.35 threshold
+            // 1. Check visibility of full body (hands to ankles)
             const armOk = Math.min(shoulder.visibility, elbow.visibility, wrist.visibility) >= 0.4;
-            const bodyOk = (hip?.visibility || 0) >= 0.35 && (knee?.visibility || 0) >= 0.35;
-            if (!armOk || !bodyOk) {
-              pushupStage = 'up';
-              topShoulderY = null;
-              badge.textContent = 'Show arm, hips & knees in frame';
-              return;
-            }
+            const lowerBodyOk = (hip?.visibility || 0) >= 0.3 && (knee?.visibility || 0) >= 0.3 && (ankle?.visibility || 0) >= 0.25;
+            const allVisible = armOk && lowerBodyOk;
 
-            const ankleVisible = (ankle?.visibility || 0) >= 0.25;
-
-            // 2. Anti-sitting check (shoulders shouldn't be way above hips)
+            // 2. Form checks (only valid when all joints are visible)
             const uprightSitting = (hip.y - shoulder.y) > 0.28;
-
-            // 3. Hands must be planted below/near shoulder level
             const handsPlanted = wrist.y >= shoulder.y - 0.04;
-
-            // 4. Anti-knee-pushup checks
             const plankAngle = calculateAngle(shoulder, hip, knee);
-            const hipsBent = plankAngle < 140; // Catches sitting & tabletop knees
+            const kneeAngle = calculateAngle(hip, knee, ankle);
+            const hipsBent = plankAngle < 145;
+            const kneesBent = kneeAngle < 155;
+            const kneesNotElevated = (ankle.y - knee.y) < 0.02;
+            const onKnees = kneesBent || kneesNotElevated;
 
-            let onKnees = false;
-            if (ankleVisible) {
-              const kneeAngle = calculateAngle(hip, knee, ankle);
-              const feetLifted = ankle.y < knee.y - 0.01;
-              if (kneeAngle < 135 || feetLifted) onKnees = true;
-            } else {
-              // If feet/ankles are hidden, block if knee is resting down at floor/wrist height
-              if (knee.y >= wrist.y - 0.015) onKnees = true;
-            }
-
-            const formValid = !uprightSitting && handsPlanted && !hipsBent && !onKnees;
+            const formValid = allVisible && !uprightSitting && handsPlanted && !hipsBent && !onKnees;
             const elbowAngle = calculateAngle(shoulder, elbow, wrist);
 
-            // Draw skeleton (green = valid full push-up, red = blocked)
-            const drawLine = (p1, p2, color) => {
-              ctx.strokeStyle = color;
-              ctx.lineWidth = 5;
+            // 3. ALWAYS draw high-contrast skeleton (Neon Green = Good, Bright Red = Blocked)
+            const mainColor = formValid ? '#22C55E' : '#EF4444';
+            const glowColor = formValid ? 'rgba(34, 197, 94, 0.85)' : 'rgba(239, 68, 68, 0.85)';
+
+            const drawSegment = (p1, p2) => {
+              if (!p1 || !p2 || (p1.visibility || 0) < 0.15 || (p2.visibility || 0) < 0.15) return;
+              // Dark outer stroke for contrast
+              ctx.save();
+              ctx.lineCap = 'round';
+              ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+              ctx.lineWidth = 11;
               ctx.beginPath();
               ctx.moveTo(p1.x * canvas.width, p1.y * canvas.height);
               ctx.lineTo(p2.x * canvas.width, p2.y * canvas.height);
               ctx.stroke();
+
+              // Main green/red glowing line
+              ctx.shadowColor = glowColor;
+              ctx.shadowBlur = 12;
+              ctx.strokeStyle = mainColor;
+              ctx.lineWidth = 7;
+              ctx.beginPath();
+              ctx.moveTo(p1.x * canvas.width, p1.y * canvas.height);
+              ctx.lineTo(p2.x * canvas.width, p2.y * canvas.height);
+              ctx.stroke();
+              ctx.restore();
             };
 
-            const lineColor = formValid ? '#22C55E' : '#E61E26';
-            drawLine(shoulder, elbow, lineColor);
-            drawLine(elbow, wrist, lineColor);
-            drawLine(shoulder, hip, lineColor);
-            drawLine(hip, knee, lineColor);
-            if (ankleVisible) drawLine(knee, ankle, lineColor);
+            drawSegment(shoulder, elbow);
+            drawSegment(elbow, wrist);
+            drawSegment(shoulder, hip);
+            drawSegment(hip, knee);
+            drawSegment(knee, ankle);
 
-            const pts = ankleVisible ? [shoulder, elbow, wrist, hip, knee, ankle] : [shoulder, elbow, wrist, hip, knee];
-            pts.forEach((pt) => {
-              ctx.fillStyle = '#FFFFFF';
+            [shoulder, elbow, wrist, hip, knee, ankle].forEach((pt) => {
+              if (!pt || (pt.visibility || 0) < 0.15) return;
+              ctx.save();
               ctx.beginPath();
-              ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 6, 0, 2 * Math.PI);
+              ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 8, 0, 2 * Math.PI);
+              ctx.fillStyle = mainColor;
               ctx.fill();
+              ctx.lineWidth = 2.5;
+              ctx.strokeStyle = '#FFFFFF';
+              ctx.stroke();
+              ctx.restore();
             });
 
+            // 4. Status messaging & early exit if form is red
+            if (!allVisible) {
+              pushupStage = 'up';
+              topShoulderY = null;
+              setCameraVisualStatus(false, 'Show full body (hands to ankles)');
+              return;
+            }
             if (uprightSitting) {
               pushupStage = 'up';
               topShoulderY = null;
-              badge.textContent = 'Get into plank (no sitting!)';
+              setCameraVisualStatus(false, 'Get into plank (no sitting!)');
               return;
             }
             if (onKnees) {
               pushupStage = 'up';
               topShoulderY = null;
-              badge.textContent = 'Get off your knees! Straighten legs';
+              setCameraVisualStatus(false, `Get off your knees! (leg ${Math.round(kneeAngle)}°)`);
               return;
             }
             if (hipsBent) {
               pushupStage = 'up';
               topShoulderY = null;
-              badge.textContent = `Straighten core (${Math.round(plankAngle)}°)`;
+              setCameraVisualStatus(false, `Straighten core (${Math.round(plankAngle)}°)`);
               return;
             }
             if (!handsPlanted) {
               pushupStage = 'up';
               topShoulderY = null;
-              badge.textContent = 'Keep hands planted on the floor';
+              setCameraVisualStatus(false, 'Keep hands planted on the floor');
               return;
             }
 
-            // 5. Rep counter: requires shoulders to actually drop while wrists stay anchored
+            // 5. Rep counter (only runs when form is GREEN)
             if (elbowAngle >= 145) {
               if (pushupStage === 'down') {
                 const now = Date.now();
@@ -658,10 +682,10 @@
                   setReps++;
                   lastRepTime = now;
                   document.getElementById('ai-rep-counter').textContent = setReps;
-                  badge.textContent = `REP #${setReps} COUNTED!`;
+                  setCameraVisualStatus(true, `REP #${setReps} COUNTED!`);
                 }
               } else {
-                badge.textContent = `PLANK READY (${Math.round(elbowAngle)}°) — Go down`;
+                setCameraVisualStatus(true, `GOOD FORM (${Math.round(elbowAngle)}°) — Go down`);
               }
               pushupStage = 'up';
               topShoulderY = shoulder.y;
@@ -672,12 +696,12 @@
 
               if (shoulderDropped && wristAnchored) {
                 pushupStage = 'down';
-                badge.textContent = `DOWN (${Math.round(elbowAngle)}°) — Push up!`;
+                setCameraVisualStatus(true, `DOWN (${Math.round(elbowAngle)}°) — Push up!`);
               } else {
-                badge.textContent = 'Drop your chest lower (keep hands planted)';
+                setCameraVisualStatus(true, 'Drop chest lower (keep hands planted)');
               }
             } else {
-              badge.textContent = `${pushupStage.toUpperCase()} (${Math.round(elbowAngle)}°)`;
+              setCameraVisualStatus(true, `GOOD FORM • ${pushupStage.toUpperCase()} (${Math.round(elbowAngle)}°)`);
             }
           });
         }
