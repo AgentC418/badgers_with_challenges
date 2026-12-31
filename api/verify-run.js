@@ -122,11 +122,11 @@ Strict Verification Rules:
       reason = `Verified ${miles.toFixed(2)} mi, but today requires at least ${Number(targetMiles).toFixed(2)} mi in a single run.`;
     }
 
-    return res.status(200).json({
+return res.status(200).json({
       passed,
-      miles,
-      paceDisplay: parsed.pace_display || '',
-      label: parsed.label || 'Verified Run',
+      miles: passed ? miles : 0,
+      paceDisplay: passed ? (parsed.pace_display || '') : '',
+      label: passed ? (parsed.label || 'Verified Run') : '',
       reason,
     });
   } catch (err) {
