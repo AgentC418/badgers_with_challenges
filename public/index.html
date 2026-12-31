@@ -645,8 +645,8 @@
       return Array.from(set).sort();
     }
 
-    // =========================================================================
-    // 5. LIVE AI PUSH-UP CAMERA (Smoothed + Debounced Mid-Rep Knee Detection)
+  // =========================================================================
+    // 5. LIVE AI PUSH-UP CAMERA (In-Frame Lock + Reliable Descent Tracking)
     // =========================================================================
     let poseInstance = null;
     let cameraStream = null;
@@ -666,6 +666,10 @@
       let deg = Math.abs((rad * 180.0) / Math.PI);
       if (deg > 180) deg = 360 - deg;
       return deg;
+    }
+
+    function inFrame(pt) {
+      return Boolean(pt && pt.x >= 0.02 && pt.x <= 0.98 && pt.y >= 0.02 && pt.y <= 0.98);
     }
 
     function smoothPoint(key, pt, alpha = 0.32) {
@@ -768,47 +772,46 @@
             const ankle = smoothPoint('a', lm[aIdx], 0.24);
 
             const now = Date.now();
-            const armOk = Math.min(shoulder.visibility, elbow.visibility, wrist.visibility) >= 0.4;
-            const hipOk = hip.visibility >= 0.28;
-            const kneeVisible = knee.visibility >= 0.25;
-            const ankleVisible = ankle.visibility >= 0.20;
-            const legsVisible = kneeVisible && ankleVisible;
-            const allVisible = armOk && hipOk && legsVisible;
+            const armOk = Math.min(shoulder.visibility, elbow.visibility, wrist.visibility) >= 0.25;
+            const hipOk = hip.visibility >= 0.28 && inFrame(hip);
+            const legsVisibleAtTop = knee.visibility >= 0.28 && ankle.visibility >= 0.22 && inFrame(knee) && inFrame(ankle);
+            const allVisible = armOk && hipOk && legsVisibleAtTop;
 
-            const uprightSitting = hipOk && (hip.y - shoulder.y) > 0.28;
-            const handsPlanted = wrist.y >= shoulder.y - 0.04;
+            const uprightSitting = hipOk && (hip.y - shoulder.y) > 0.30;
+            // Only flag hands if raised well above shoulders (safe when chest drops to floor)
+            const handsInAir = wrist.y < shoulder.y - 0.14;
             const elbowAngle = calculateAngle(shoulder, elbow, wrist);
             const plankAngle = calculateAngle(shoulder, hip, knee);
             const kneeAngle = calculateAngle(hip, knee, ankle);
 
-            // Top-of-plank checks (strict before starting rep)
-            const hipsBentAtTop = hipOk && kneeVisible && plankAngle < 142;
-            const kneesBentAtTop = legsVisible && kneeAngle < 148;
-            const kneesNotElevatedAtTop = legsVisible && (ankle.y - knee.y) < 0.01;
+            // Top-of-plank checks (required to earn the green lock)
+            const hipsBentAtTop = hipOk && inFrame(knee) && plankAngle < 140;
+            const kneesBentAtTop = legsVisibleAtTop && kneeAngle < 145;
+            const kneesNotElevatedAtTop = legsVisibleAtTop && (ankle.y - knee.y) < 0.008;
             const onKneesAtTop = kneesBentAtTop || kneesNotElevatedAtTop;
-            const fullPlankGood = allVisible && !uprightSitting && handsPlanted && !hipsBentAtTop && !onKneesAtTop;
+            const fullPlankGood = allVisible && !uprightSitting && !handsInAir && !hipsBentAtTop && !onKneesAtTop;
 
-            // Mid-rep cheat checks (ignores normal knee drop near floor, catches bent knees or lifted feet)
-            const feetLiftedMidRep = legsVisible && (ankle.y < knee.y - 0.02);
-            const kneesBentMidRep = legsVisible && kneeAngle < 138;
-            const hipsBentMidRep = hipOk && kneeVisible && plankAngle < 135;
-            const midRepCheat = uprightSitting || !handsPlanted || feetLiftedMidRep || kneesBentMidRep || hipsBentMidRep;
+            // Mid-rep cheat checks: ONLY fire when legs are clearly in frame with high confidence
+            const legsClearInFrame = inFrame(knee) && inFrame(ankle) && knee.visibility >= 0.60 && ankle.visibility >= 0.55;
+            const feetLiftedMidRep = legsClearInFrame && (ankle.y < knee.y - 0.03);
+            const kneesBentMidRep = legsClearInFrame && kneeAngle < 130;
+            const hipsBentMidRep = inFrame(hip) && inFrame(knee) && hip.visibility >= 0.60 && knee.visibility >= 0.60 && plankAngle < 130;
+            const midRepCheat = uprightSitting || handsInAir || feetLiftedMidRep || kneesBentMidRep || hipsBentMidRep;
 
             if (fullPlankGood) {
-              plankLockedUntil = now + 3500;
+              plankLockedUntil = now + 4000;
               badFormFrames = 0;
             } else if (midRepCheat) {
               badFormFrames++;
-              if (badFormFrames >= 5) {
+              if (badFormFrames >= 8) {
                 plankLockedUntil = 0;
               }
             } else {
-              // Knees/ankles simply went out of frame at the bottom — keep lock alive
               badFormFrames = Math.max(0, badFormFrames - 1);
             }
 
             const repInProgress = now <= plankLockedUntil;
-            const formValid = fullPlankGood || (repInProgress && armOk && badFormFrames < 5);
+            const formValid = fullPlankGood || (repInProgress && armOk && badFormFrames < 8);
 
             const mainColor = formValid ? '#22C55E' : '#EF4444';
             const glowColor = formValid ? 'rgba(34, 197, 94, 0.85)' : 'rgba(239, 68, 68, 0.85)';
@@ -863,7 +866,7 @@
                 setCameraVisualStatus(false, `Get off your knees! (leg ${Math.round(kneeAngle)}°)`);
               } else if (hipsBentAtTop || hipsBentMidRep) {
                 setCameraVisualStatus(false, `Straighten core (${Math.round(plankAngle)}°)`);
-              } else if (!handsPlanted) {
+              } else if (handsInAir) {
                 setCameraVisualStatus(false, 'Keep hands planted on the floor');
               } else {
                 setCameraVisualStatus(false, 'Lock plank at top (hands to ankles)');
@@ -873,14 +876,14 @@
 
             if (elbowAngle >= 145) {
               if (pushupStage === 'down') {
-                const wristStable = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.11;
+                const wristStable = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.12;
                 if (wristStable && now - lastRepTime >= 500) {
                   setReps++;
                   lastRepTime = now;
                   document.getElementById('ai-rep-counter').textContent = setReps;
                   setCameraVisualStatus(true, `REP #${setReps} COUNTED!`);
                   if (!fullPlankGood) {
-                    plankLockedUntil = Math.min(plankLockedUntil, now + 800);
+                    plankLockedUntil = Math.min(plankLockedUntil, now + 900);
                   }
                 }
               } else {
@@ -889,13 +892,13 @@
               pushupStage = 'up';
               topShoulderY = shoulder.y;
               topWristY = wrist.y;
-            } else if (elbowAngle <= 100 && pushupStage === 'up') {
-              const shoulderDropped = topShoulderY !== null && (shoulder.y - topShoulderY) >= 0.032;
-              const wristAnchored = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.11;
+            } else if (elbowAngle <= 105 && pushupStage === 'up') {
+              const shoulderDropped = topShoulderY !== null && (shoulder.y - topShoulderY) >= 0.03;
+              const wristAnchored = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.12;
 
               if (shoulderDropped && wristAnchored) {
                 pushupStage = 'down';
-                plankLockedUntil = Math.max(plankLockedUntil, now + 2500);
+                plankLockedUntil = Math.max(plankLockedUntil, now + 3000);
                 setCameraVisualStatus(true, `REP IN PROGRESS • DOWN (${Math.round(elbowAngle)}°) — Push up!`);
               } else {
                 setCameraVisualStatus(true, 'Drop chest lower (keep hands planted)');
@@ -945,7 +948,6 @@
       await syncToApexYear('pushups', newTotal, done);
       showToast(done ? `Added ${repsToAdd} reps — Daily Push-Ups COMPLETE!` : `Added ${repsToAdd} reps to today's tally`);
     }
-
     // =========================================================================
     // 6. AI SCREENSHOT RUN VERIFICATION (Duplicate Hash + Trend Check)
     // =========================================================================
