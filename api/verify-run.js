@@ -11,13 +11,14 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'GEMINI_API_KEY is not configured on Vercel' });
   }
 
+  const targetNum = Number(Number(targetMiles).toFixed(2));
   const historySummary = recentRuns.length > 0
     ? recentRuns.map((r) => `- ${r.date}: ${r.miles} mi, pace: ${r.pace || 'unknown'}, app/title: ${r.runName || 'unknown'}`).join('\n')
     : 'No previous runs logged yet.';
 
   const prompt = `You are a strict referee verifying a running workout screenshot for a competitive daily fitness challenge.
 Today's date is ${readableDate} (${localDateStr}).
-Required minimum single-run distance today: ${targetMiles} miles.
+Required minimum single-run distance today: ${targetNum.toFixed(2)} miles (EXACTLY ${targetNum.toFixed(2)} miles or MORE passes; ANYTHING LESS than ${targetNum.toFixed(2)} miles FAILS).
 
 Here is this runner's recent verified run history for trend comparison:
 ${historySummary}
@@ -47,12 +48,12 @@ Strict Verification Rules:
 2. "date_matches_today": true ONLY if the workout date explicitly matches ${readableDate} / ${localDateStr}, says "Today", or shows a same-day relative timestamp (e.g., "10m ago"). If no date is visible, or it shows another day, set false.
 3. "looks_authentic": true if the UI, fonts, alignment, and workout metrics look genuine. Set false if numbers look edited/misaligned, or if the distance/time/pace math does not add up (miles * avg_pace_min_per_mile must roughly match duration_minutes within 15% when both are visible). Also set false if avg_pace_min_per_mile is faster than 4.5 min/mi or slower than 15.5 min/mi.
 4. "trend_consistent": Compare the pace and workout stats against the runner's recent history above. Set true if there is no history yet OR if the run is reasonably consistent with their recent trend. Set false ONLY for a major red flag (e.g., suddenly running 2+ min/mi faster than normal over a long distance, or recycled stats).
-5. "miles": single-run distance in miles rounded to 2 decimal places (convert km * 0.621371 if in km).
+5. "miles": Read the EXACT single-run distance shown on screen to 2 decimal places (convert km * 0.621371 if shown in km). NEVER round a short distance up to help the runner meet the target.
 6. "duration_minutes": total workout duration in decimal minutes (0 if not shown).
 7. "avg_pace_min_per_mile": average pace in decimal minutes per mile (e.g., 8:30/mi = 8.5; 0 if not shown).
 8. "pace_display": formatted pace string like "8:30 /mi" (or "" if not shown).
 9. "label": short app + title string (e.g., "Strava — Morning Run").
-10. "reason": clear 1-sentence explanation of why it passed or failed (explicitly state if it was rejected for being a walk).`;
+10. "reason": clear 1-sentence explanation of why it passed or failed (explicitly state if it was rejected for being a walk, wrong date, or under the required distance).`;
 
   try {
     const geminiRes = await fetch(
@@ -94,6 +95,11 @@ Strict Verification Rules:
     const miles = Number(Number(parsed.miles || 0).toFixed(2));
     const paceNum = Number(parsed.avg_pace_min_per_mile || 0);
 
+    // Exact-match safe comparison in hundredths of a mile (>= target passes, < target fails)
+    const milesHundredths = Math.round(miles * 100);
+    const targetHundredths = Math.round(targetNum * 100);
+    const meetsDistance = milesHundredths >= targetHundredths;
+
     // Server-side guardrails: must be a confirmed run (not a walk) at a running pace
     const isConfirmedRun = parsed.is_valid_run && parsed.activity_type === 'run' && !parsed.walk_indicators_found;
     const pacePlausible = paceNum === 0 || (paceNum >= 4.5 && paceNum <= 15.5);
@@ -104,7 +110,7 @@ Strict Verification Rules:
       parsed.looks_authentic &&
       parsed.trend_consistent &&
       pacePlausible &&
-      miles >= Number(targetMiles)
+      meetsDistance
     );
 
     let reason = parsed.reason || '';
@@ -118,8 +124,8 @@ Strict Verification Rules:
       reason = reason || 'Screenshot failed authenticity or running-pace verification.';
     } else if (!parsed.trend_consistent) {
       reason = reason || 'Run stats look inconsistent with your recent run history.';
-    } else if (miles < Number(targetMiles)) {
-      reason = `Verified ${miles.toFixed(2)} mi, but today requires at least ${Number(targetMiles).toFixed(2)} mi in a single run.`;
+    } else if (!meetsDistance) {
+      reason = `Verified ${miles.toFixed(2)} mi, which is under today's ${targetNum.toFixed(2)} mi minimum.`;
     }
 
     return res.status(200).json({
