@@ -646,7 +646,7 @@
     }
 
     // =========================================================================
-    // 5. LIVE AI PUSH-UP CAMERA (Smoothed + Mid-Rep Knee-Drop Detection)
+    // 5. LIVE AI PUSH-UP CAMERA (Smoothed + Debounced Mid-Rep Knee Detection)
     // =========================================================================
     let poseInstance = null;
     let cameraStream = null;
@@ -657,6 +657,7 @@
     let topWristY = null;
     let lastRepTime = 0;
     let plankLockedUntil = 0;
+    let badFormFrames = 0;
     let activeSide = 'left';
     let smoothed = {};
 
@@ -702,6 +703,7 @@
       topWristY = null;
       lastRepTime = 0;
       plankLockedUntil = 0;
+      badFormFrames = 0;
       activeSide = 'left';
       smoothed = {};
       document.getElementById('ai-rep-counter').textContent = '0';
@@ -779,26 +781,34 @@
             const plankAngle = calculateAngle(shoulder, hip, knee);
             const kneeAngle = calculateAngle(hip, knee, ankle);
 
-            // Knee-down / core-collapse checks (run continuously even mid-rep!)
-            const hipsBent = hipOk && kneeVisible && plankAngle < 140;
-            const kneesBent = legsVisible && kneeAngle < 150;
-            const kneesNotElevated = legsVisible && (ankle.y - knee.y) < 0.015;
-            // Catches knee touching the floor even if ankle drops out of view mid-rep
-            const kneeDroppedToFloor = kneeVisible && (knee.y >= wrist.y - 0.02);
-            const onKnees = kneesBent || kneesNotElevated || kneeDroppedToFloor;
+            // Top-of-plank checks (strict before starting rep)
+            const hipsBentAtTop = hipOk && kneeVisible && plankAngle < 142;
+            const kneesBentAtTop = legsVisible && kneeAngle < 148;
+            const kneesNotElevatedAtTop = legsVisible && (ankle.y - knee.y) < 0.01;
+            const onKneesAtTop = kneesBentAtTop || kneesNotElevatedAtTop;
+            const fullPlankGood = allVisible && !uprightSitting && handsPlanted && !hipsBentAtTop && !onKneesAtTop;
 
-            const fullPlankGood = allVisible && !uprightSitting && handsPlanted && !hipsBent && !onKnees;
+            // Mid-rep cheat checks (ignores normal knee drop near floor, catches bent knees or lifted feet)
+            const feetLiftedMidRep = legsVisible && (ankle.y < knee.y - 0.02);
+            const kneesBentMidRep = legsVisible && kneeAngle < 138;
+            const hipsBentMidRep = hipOk && kneeVisible && plankAngle < 135;
+            const midRepCheat = uprightSitting || !handsPlanted || feetLiftedMidRep || kneesBentMidRep || hipsBentMidRep;
 
             if (fullPlankGood) {
-              // Valid full plank at top refreshes a 2.8s active rep window
-              plankLockedUntil = now + 2800;
-            } else if (onKnees || hipsBent || uprightSitting || !handsPlanted) {
-              // Immediately break lock if knee drops or form collapses mid-rep
-              plankLockedUntil = 0;
+              plankLockedUntil = now + 3500;
+              badFormFrames = 0;
+            } else if (midRepCheat) {
+              badFormFrames++;
+              if (badFormFrames >= 5) {
+                plankLockedUntil = 0;
+              }
+            } else {
+              // Knees/ankles simply went out of frame at the bottom — keep lock alive
+              badFormFrames = Math.max(0, badFormFrames - 1);
             }
 
             const repInProgress = now <= plankLockedUntil;
-            const formValid = fullPlankGood || (repInProgress && armOk && handsPlanted && !uprightSitting && !onKnees && !hipsBent);
+            const formValid = fullPlankGood || (repInProgress && armOk && badFormFrames < 5);
 
             const mainColor = formValid ? '#22C55E' : '#EF4444';
             const glowColor = formValid ? 'rgba(34, 197, 94, 0.85)' : 'rgba(239, 68, 68, 0.85)';
@@ -849,11 +859,9 @@
               topShoulderY = null;
               if (uprightSitting) {
                 setCameraVisualStatus(false, 'Get into plank (no sitting!)');
-              } else if (kneeDroppedToFloor) {
-                setCameraVisualStatus(false, 'Knee touched floor — lift knees!');
-              } else if (onKnees) {
+              } else if (onKneesAtTop || kneesBentMidRep || feetLiftedMidRep) {
                 setCameraVisualStatus(false, `Get off your knees! (leg ${Math.round(kneeAngle)}°)`);
-              } else if (hipsBent) {
+              } else if (hipsBentAtTop || hipsBentMidRep) {
                 setCameraVisualStatus(false, `Straighten core (${Math.round(plankAngle)}°)`);
               } else if (!handsPlanted) {
                 setCameraVisualStatus(false, 'Keep hands planted on the floor');
@@ -871,9 +879,8 @@
                   lastRepTime = now;
                   document.getElementById('ai-rep-counter').textContent = setReps;
                   setCameraVisualStatus(true, `REP #${setReps} COUNTED!`);
-                  // Require full plank to re-verify at top before next rep
                   if (!fullPlankGood) {
-                    plankLockedUntil = Math.min(plankLockedUntil, now + 600);
+                    plankLockedUntil = Math.min(plankLockedUntil, now + 800);
                   }
                 }
               } else {
@@ -888,7 +895,7 @@
 
               if (shoulderDropped && wristAnchored) {
                 pushupStage = 'down';
-                plankLockedUntil = Math.max(plankLockedUntil, now + 2000);
+                plankLockedUntil = Math.max(plankLockedUntil, now + 2500);
                 setCameraVisualStatus(true, `REP IN PROGRESS • DOWN (${Math.round(elbowAngle)}°) — Push up!`);
               } else {
                 setCameraVisualStatus(true, 'Drop chest lower (keep hands planted)');
