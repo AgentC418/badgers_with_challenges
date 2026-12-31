@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Badgers with Challenges</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#C5050C" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            badger: {
+              DEFAULT: '#C5050C',
+              light: '#E61E26',
+              dark: '#9B0000',
+              glow: 'rgba(197, 5, 12, 0.35)',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Lucide Icons & Chart.js -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- MediaPipe Pose (Runs 100% locally in browser — zero video uploaded/stored) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      background-color: #09090B;
+      color: #F4F4F5;
+      font-family: 'Inter', system-ui, sans-serif;
+      overscroll-behavior-y: none;
+    }
+    .badger-glow { box-shadow: 0 0 22px rgba(197, 5, 12, 0.28); }
+    .glass-nav {
+      background: rgba(12, 12, 16, 0.9);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.94); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center bg-[#09090B] text-zinc-100 antialiased">
+
+  <!-- ==================== AUTH GATE ==================== -->
+  <div id="auth-screen" class="w-full max-w-md min-h-screen flex flex-col items-center justify-center p-6 text-center space-y-6">
+    <div class="w-20 h-20 rounded-3xl bg-gradient-to-br from-[#C5050C] to-[#7F0005] flex items-center justify-center badger-glow border border-red-500/40">
+      <i data-lucide="flame" class="w-10 h-10 text-white"></i>
+    </div>
+    <div>
+      <h1 class="text-3xl font-black tracking-tight text-white">Badgers with Challenges</h1>
+      <p class="text-sm text-zinc-400 mt-2">Daily Push-Ups • Run the Date • Live Squad Accountability</p>
+    </div>
+    <button id="btn-google-signin" class="w-full py-3.5 px-5 rounded-2xl bg-[#C5050C] hover:bg-[#E61E26] text-white font-bold text-sm flex items-center justify-center gap-2.5 transition active:scale-[0.98] badger-glow">
+      <i data-lucide="log-in" class="w-4 h-4"></i>
+      Sign in with Google
+    </button>
+    <p class="text-[11px] text-zinc-500">Install to your Home Screen on Android or iOS for full push notifications.</p>
+  </div>
+
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div id="app-shell" class="hidden w-full max-w-md min-h-screen bg-[#0D0D10] relative flex flex-col shadow-2xl border-x border-zinc-800/80 pb-24">
+
+    <!-- HEADER -->
+    <header class="sticky top-0 z-30 glass-nav border-b border-zinc-800/90 px-4 pt-4 pb-3.5">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="header-date" class="text-xs font-bold uppercase tracking-wider text-[#E61E26]">Loading...</span>
+            <span class="text-zinc-600">•</span>
+            <span id="header-day-of-year" class="text-xs font-medium text-zinc-400">Day 1</span>
+          </div>
+          <h1 class="text-lg font-black tracking-tight text-white mt-0.5 flex items-center gap-2">
+            Badgers with Challenges
+          </h1>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-[#C5050C]/40 badger-glow">
+            <i data-lucide="flame" class="w-4 h-4 text-[#E61E26]"></i>
+            <span id="header-my-streak" class="text-sm font-black text-white">0</span>
+          </div>
+          <button id="btn-open-settings" class="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-[#C5050C]/60 text-zinc-300 hover:text-white transition">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Today's Targets Strip -->
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <div class="rounded-xl bg-zinc-900/90 border border-zinc-800 px-3 py-2 flex items-center justify-between">
+          <span class="text-[11px] font-semibold text-zinc-400">Push-Up Target</span>
+          <span id="banner-pushup-target" class="text-sm font-black text-white">0</span>
+        </div>
+        <div class="rounded-xl bg-zinc-900/90 border border-zinc-800 px-3 py-2 flex items-center justify-between">
+          <span class="text-[11px] font-semibold text-zinc-400">Run Target</span>
+          <span id="banner-run-target" class="text-sm font-black text-white">0.00 mi</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 px-4 pt-4 space-y-5">
+
+      <!-- ==================== TAB 1: TODAY & SQUAD ==================== -->
+      <section id="tab-today" class="tab-panel space-y-5">
+
+        <!-- In-App Nudge Banner -->
+        <div id="nudge-banner" class="hidden rounded-2xl p-3.5 bg-[#C5050C]/20 border border-[#E61E26]/60 animate-pop flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="bell-ring" class="w-5 h-5 text-[#E61E26] shrink-0"></i>
+            <p id="nudge-banner-text" class="text-xs font-semibold text-white"></p>
+          </div>
+          <button id="btn-dismiss-nudge" class="text-xs text-zinc-300 hover:text-white font-bold">Dismiss</button>
+        </div>
+
+        <!-- YOUR DAILY CHALLENGES -->
+        <div class="space-y-3">
+          <h2 class="text-[11px] font-bold uppercase tracking-widest text-zinc-400 px-1">Your Challenges Today</h2>
+
+          <!-- Push-Ups Card -->
+          <div id="card-my-pushups" class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3 transition-all">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div id="badge-my-pushups" class="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center">
+                  <i data-lucide="dumbbell" class="w-4 h-4 text-[#E61E26]"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-extrabold text-white">Daily Push-Ups</h3>
+                  <p class="text-[11px] text-zinc-400">Live AI camera auto-counts • No video saved</p>
+                </div>
+              </div>
+              <span id="my-pushups-count" class="text-sm font-black text-[#E61E26]">0 / 0</span>
+            </div>
+
+            <div class="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
+              <div id="my-pushups-bar" class="h-full bg-gradient-to-r from-[#9B0000] to-[#E61E26] rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button id="btn-open-camera" class="flex-1 py-2.5 px-3 rounded-xl bg-[#C5050C] hover:bg-[#E61E26] text-white font-bold text-xs flex items-center justify-center gap-2 transition active:scale-[0.98] badger-glow">
+                <i data-lucide="camera" class="w-4 h-4"></i>
+                Start AI Push-Up Camera
+              </button>
+              <button id="btn-undo-pushups" class="p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition" title="Undo last set">
+                <i data-lucide="undo-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Run the Date Card -->
+          <div id="card-my-run" class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3 transition-all">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div id="badge-my-run" class="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center">
+                  <i data-lucide="footprints" class="w-4 h-4 text-[#E61E26]"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-extrabold text-white">Run the Date</h3>
+                  <p id="my-run-subtitle" class="text-[11px] text-zinc-400">Single Strava run ≥ today's target</p>
+                </div>
+              </div>
+              <span id="my-run-count" class="text-sm font-black text-[#E61E26]">0.00 mi</span>
+            </div>
+
+            <div class="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
+              <div id="my-run-bar" class="h-full bg-gradient-to-r from-[#9B0000] to-[#E61E26] rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button id="btn-sync-strava" class="flex-1 py-2.5 px-3 rounded-xl bg-[#FC4C02] hover:bg-[#ff5e1a] text-white font-bold text-xs flex items-center justify-center gap-2 transition active:scale-[0.98]">
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                <span id="btn-sync-strava-text">Connect Strava</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SQUAD FEED -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-[11px] font-bold uppercase tracking-widest text-zinc-400">Squad Accountability</h2>
+            <span id="squad-done-count" class="text-[11px] font-bold text-[#E61E26]">0 locked in</span>
+          </div>
+          <div id="squad-container" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: LEADERBOARD ==================== -->
+      <section id="tab-leaderboard" class="tab-panel hidden space-y-5">
+        <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3">
+          <h2 class="text-sm font-extrabold text-white flex items-center gap-2">
+            <i data-lucide="trophy" class="w-4 h-4 text-amber-400"></i>
+            Yearly Squad Standings
+          </h2>
+          <div id="leaderboard-list" class="space-y-2.5"></div>
+        </div>
+
+        <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4">
+          <h3 class="text-sm font-extrabold text-white mb-3">Total Miles Comparison</h3>
+          <div class="h-48 relative"><canvas id="chart-squad-miles"></canvas></div>
+        </div>
+
+        <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4">
+          <h3 class="text-sm font-extrabold text-white mb-3">Total Push-Ups Comparison</h3>
+          <div class="h-48 relative"><canvas id="chart-squad-pushups"></canvas></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- BOTTOM NAV -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md glass-nav border-t border-zinc-800/90 px-4 py-2 z-40">
+      <div class="grid grid-cols-2 gap-2">
+        <button data-tab="today" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[#E61E26] bg-[#C5050C]/15 font-bold transition">
+          <i data-lucide="users" class="w-5 h-5 mb-0.5"></i>
+          <span class="text-[10px]">Today &amp; Squad</span>
+        </button>
+        <button data-tab="leaderboard" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-zinc-400 hover:text-zinc-200 font-semibold transition">
+          <i data-lucide="trophy" class="w-5 h-5 mb-0.5"></i>
+          <span class="text-[10px]">Leaderboard</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ==================== FULLSCREEN AI PUSH-UP CAMERA MODAL ==================== -->
+  <div id="modal-camera" class="fixed inset-0 z-50 bg-black hidden flex-col">
+    <div class="relative flex-1 overflow-hidden flex items-center justify-center">
+      <video id="pose-video" playsinline muted class="absolute inset-0 w-full h-full object-cover scale-x-[-1]"></video>
+      <canvas id="pose-canvas" class="absolute inset-0 w-full h-full object-cover scale-x-[-1]"></canvas>
+
+      <!-- Top Overlay -->
+      <div class="absolute top-4 inset-x-4 flex items-center justify-between z-10">
+        <div class="px-3.5 py-2 rounded-2xl bg-black/75 border border-zinc-700 backdrop-blur-md">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Live AI Set</div>
+          <div id="ai-rep-counter" class="text-4xl font-black text-white leading-none mt-0.5">0</div>
+        </div>
+        <div class="px-3 py-1.5 rounded-xl bg-black/75 border border-[#C5050C]/60 text-xs font-bold text-white" id="ai-phase-badge">
+          Position side/front in frame
+        </div>
+      </div>
+
+      <!-- Privacy Note -->
+      <div class="absolute bottom-24 inset-x-4 text-center z-10">
+        <span class="px-3 py-1 rounded-full bg-black/70 text-[10px] text-zinc-300 border border-zinc-800">
+          Processed live on-device • Video is never saved or uploaded
+        </span>
+      </div>
+    </div>
+
+    <!-- Bottom Controls -->
+    <div class="p-4 bg-zinc-950 border-t border-zinc-800 flex items-center gap-3">
+      <button id="btn-cancel-camera" class="px-4 py-3.5 rounded-xl bg-zinc-800 text-zinc-300 font-bold text-xs">
+        Cancel
+      </button>
+      <button id="btn-finish-camera" class="flex-1 py-3.5 rounded-xl bg-[#C5050C] hover:bg-[#E61E26] text-white font-black text-sm badger-glow">
+        Finish Set &amp; Add Reps
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS MODAL ==================== -->
+  <div id="modal-settings" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-2xl bg-zinc-900 border border-zinc-800 p-5 space-y-5 animate-pop">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">Settings &amp; Integrations</h3>
+        <button id="btn-close-settings" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Push Notifications -->
+      <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-white">Push Notifications (Nudges)</span>
+          <span id="push-status-label" class="text-[11px] font-semibold text-zinc-400">Off</span>
+        </div>
+        <p class="text-[11px] text-zinc-400">Works on Android Chrome and iOS (after tapping Share → Add to Home Screen).</p>
+        <button id="btn-enable-push" class="w-full py-2.5 rounded-xl bg-[#C5050C] hover:bg-[#E61E26] text-white font-bold text-xs transition">
+          Enable Push Notifications
+        </button>
+      </div>
+
+      <!-- Strava Connection -->
+      <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-white">Strava Account</span>
+          <span id="settings-strava-status" class="text-[11px] font-semibold text-zinc-400">Not connected</span>
+        </div>
+        <button id="btn-reconnect-strava" class="w-full py-2.5 rounded-xl bg-[#FC4C02] text-white font-bold text-xs transition">
+          Connect / Reconnect Strava
+        </button>
+      </div>
+
+      <!-- Apex Year Sync Bridge -->
+      <div class="rounded-xl bg-zinc-950 border border-[#C5050C]/40 p-3.5 space-y-2">
+        <div class="text-xs font-bold text-white">Apex Year Auto-Sync (Optional)</div>
+        <p class="text-[11px] text-zinc-400">
+          Paste your <strong>User ID</strong> from Apex Year → Settings. Completing Push-Ups or Run the Date here will automatically check them off in Apex Year.
+        </p>
+        <div class="flex gap-2">
+          <input id="input-apex-uid" type="text" placeholder="Paste Apex Year User ID..." class="flex-1 bg-zinc-900 border border-zinc-700 focus:border-[#E61E26] rounded-xl px-3 py-2 text-xs text-white outline-none font-mono" />
+          <button id="btn-save-apex-uid" class="px-3.5 py-2 rounded-xl bg-[#C5050C] text-white font-bold text-xs">Save</button>
+        </div>
+      </div>
+
+      <button id="btn-sign-out" class="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold text-xs">
+        Sign Out
+      </button>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-zinc-900 border border-[#E61E26]/60 text-white text-xs font-bold shadow-xl badger-glow hidden animate-pop"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { initializeFirestore, doc, setDoc, getDoc, collection, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. CONFIGURATION (Fill in Strava Client ID & VAPID Public Key)
+    // =========================================================================
+    const STRAVA_CLIENT_ID = "YOUR_STRAVA_CLIENT_ID";
+    const VAPID_PUBLIC_KEY = "YOUR_VAPID_PUBLIC_KEY";
+    const APEX_APP_ID = "apex-year-habit-tracker";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyC9fBNt7c4luxS0JksHtQJhzkCGxUoAirA",
+      authDomain: "apex-year.firebaseapp.com",
+      projectId: "apex-year",
+      storageBucket: "apex-year.firebasestorage.app",
+      messagingSenderId: "508246441203",
+      appId: "1:508246441203:web:cee58a878ac82f11234b86",
+      measurementId: "G-C99D4748JK"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = initializeFirestore(app, { experimentalForceLongPolling: true }, 'default');
+
+    // =========================================================================
+    // 2. STATE & DATE HELPERS
+    // =========================================================================
+    const state = {
+      user: null,
+      members: {},       // { uid: { name, photoURL, stravaRefreshToken, stravaName, pushSubscription, apexYearUid, latestNudge } }
+      todayLogs: {},     // { uid: { pushups, pushupHistory, pushupsDone, miles, runDone, runName } }
+      allLogs: {},       // { uid: { 'YYYY-MM-DD': { pushups, miles, pushupsDone, runDone } } }
+      currentTab: 'today',
+    };
+
+    let chartMiles = null;
+    let chartPushups = null;
+
+    function getLocalDateStr(date = new Date()) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getDayOfYear(date = new Date()) {
+      const start = new Date(date.getFullYear(), 0, 0);
+      const diff = (date - start) + ((start.getTimezoneOffset() - date.getTimezoneOffset()) * 60 * 1000);
+      return Math.floor(diff / 86400000);
+    }
+
+    function getDailyMileageTarget(date = new Date()) {
+      return Number(((date.getMonth() + 1) + date.getDate() / 100).toFixed(2));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    // =========================================================================
+    // 3. APEX YEAR BRIDGE (Writes directly to your Apex Year Firestore log)
+    // =========================================================================
+    async function syncToApexYear(type, value, isDone) {
+      const me = state.members[state.user?.uid];
+      const apexUid = me?.apexYearUid?.trim();
+      if (!apexUid) return;
+
+      const todayStr = getLocalDateStr();
+      const apexRef = doc(db, 'artifacts', APEX_APP_ID, 'users', apexUid, 'daily_logs', todayStr);
+
+      try {
+        const snap = await getDoc(apexRef);
+        const existing = snap.exists() ? snap.data() : { completed: {} };
+        const completed = { ...(existing.completed || {}) };
+
+        if (type === 'pushups') {
+          if (isDone) completed.pushups = true;
+          await setDoc(apexRef, { pushups: value, completed }, { merge: true });
+        } else if (type === 'running') {
+          if (isDone) completed.running = true;
+          await setDoc(apexRef, { miles: value, completed }, { merge: true });
+        }
+      } catch (err) {
+        console.error('Apex Year sync error:', err);
+      }
+    }
+
+    // =========================================================================
+    // 4. DATA SUBSCRIPTIONS & WRITES
+    // =========================================================================
+    function subscribeSquadData() {
+      const todayStr = getLocalDateStr();
+
+      // Listen to all squad members
+      onSnapshot(collection(db, 'badgers_challenges', 'squad', 'members'), (snap) => {
+        snap.forEach((d) => {
+          state.members[d.id] = d.data();
+        });
+        checkIncomingNudge();
+        renderAll();
+      });
+
+      // Listen to all daily logs for streaks & leaderboard
+      onSnapshot(collection(db, 'badgers_challenges', 'squad', 'daily_logs'), (snap) => {
+        state.todayLogs = {};
+        state.allLogs = {};
+        snap.forEach((d) => {
+          const data = d.data();
+          if (!data.uid || !data.date) return;
+          if (!state.allLogs[data.uid]) state.allLogs[data.uid] = {};
+          state.allLogs[data.uid][data.date] = data;
+          if (data.date === todayStr) state.todayLogs[data.uid] = data;
+        });
+        renderAll();
+      });
+    }
+
+    async function saveMyTodayLog(patch) {
+      if (!state.user) return;
+      const todayStr = getLocalDateStr();
+      const docId = `${todayStr}_${state.user.uid}`;
+      const current = state.todayLogs[state.user.uid] || {
+        uid: state.user.uid,
+        date: todayStr,
+        pushups: 0,
+        pushupHistory: [],
+        pushupsDone: false,
+        miles: 0,
+        runDone: false,
+      };
+      const updated = { ...current, ...patch, updatedAt: serverTimestamp() };
+      await setDoc(doc(db, 'badgers_challenges', 'squad', 'daily_logs', docId), updated, { merge: true });
+    }
+
+    function getUserStreak(uid) {
+      const logs = state.allLogs[uid] || {};
+      const today = new Date();
+      let streak = 0;
+      const d = new Date(today);
+      const todayStr = getLocalDateStr(today);
+      const todayOk = logs[todayStr]?.pushupsDone && logs[todayStr]?.runDone;
+      if (!todayOk) d.setDate(d.getDate() - 1);
+
+      while (true) {
+        const ds = getLocalDateStr(d);
+        if (logs[ds]?.pushupsDone && logs[ds]?.runDone) {
+          streak++;
+          d.setDate(d.getDate() - 1);
+        } else {
+          break;
+        }
+      }
+      return streak;
+    }
+
+    // =========================================================================
+    // 5. LIVE AI PUSH-UP CAMERA (MediaPipe Pose — Zero Video Storage)
+    // =========================================================================
+    let poseInstance = null;
+    let cameraStream = null;
+    let animFrameId = null;
+    let setReps = 0;
+    let pushupStage = 'up'; // 'up' | 'down'
+
+    function calculateAngle(a, b, c) {
+      const rad = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
+      let deg = Math.abs((rad * 180.0) / Math.PI);
+      if (deg > 180) deg = 360 - deg;
+      return deg;
+    }
+
+    async function startPushupCamera() {
+      setReps = 0;
+      pushupStage = 'up';
+      document.getElementById('ai-rep-counter').textContent = '0';
+      document.getElementById('ai-phase-badge').textContent = 'Loading AI Pose...';
+      document.getElementById('modal-camera').classList.remove('hidden');
+      document.getElementById('modal-camera').classList.add('flex');
+
+      const video = document.getElementById('pose-video');
+      const canvas = document.getElementById('pose-canvas');
+      const ctx = canvas.getContext('2d');
+
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+        video.srcObject = cameraStream;
+        await video.play();
+
+        if (!poseInstance) {
+          poseInstance = new window.Pose({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`,
+          });
+          poseInstance.setOptions({
+            modelComplexity: 1,
+            smoothLandmarks: true,
+            minDetectionConfidence: 0.6,
+            minTrackingConfidence: 0.6,
+          });
+
+          poseInstance.onResults((results) => {
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const lm = results.poseLandmarks;
+            if (!lm) return;
+
+            // Use whichever arm is more visible (left: 11,13,15 | right: 12,14,16)
+            const leftVis = (lm[11].visibility + lm[13].visibility + lm[15].visibility) / 3;
+            const rightVis = (lm[12].visibility + lm[14].visibility + lm[16].visibility) / 3;
+            const [sIdx, eIdx, wIdx] = leftVis >= rightVis ? [11, 13, 15] : [12, 14, 16];
+
+            if (Math.max(leftVis, rightVis) < 0.5) {
+              document.getElementById('ai-phase-badge').textContent = 'Show upper body clearly';
+              return;
+            }
+
+            const shoulder = lm[sIdx], elbow = lm[eIdx], wrist = lm[wIdx];
+            const angle = calculateAngle(shoulder, elbow, wrist);
+
+            // Draw minimalist Badger Red arm skeleton
+            ctx.strokeStyle = '#E61E26';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(shoulder.x * canvas.width, shoulder.y * canvas.height);
+            ctx.lineTo(elbow.x * canvas.width, elbow.y * canvas.height);
+            ctx.lineTo(wrist.x * canvas.width, wrist.y * canvas.height);
+            ctx.stroke();
+
+            [shoulder, elbow, wrist].forEach((pt) => {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.beginPath();
+              ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 6, 0, 2 * Math.PI);
+              ctx.fill();
+            });
+
+            // Rep counting state machine
+            if (angle <= 95 && pushupStage === 'up') {
+              pushupStage = 'down';
+              document.getElementById('ai-phase-badge').textContent = `DOWN (${Math.round(angle)}°) — Push up!`;
+            } else if (angle >= 155 && pushupStage === 'down') {
+              pushupStage = 'up';
+              setReps++;
+              document.getElementById('ai-rep-counter').textContent = setReps;
+              document.getElementById('ai-phase-badge').textContent = `REP #${setReps} COUNTED!`;
+            } else {
+              document.getElementById('ai-phase-badge').textContent = `${pushupStage.toUpperCase()} (${Math.round(angle)}°)`;
+            }
+          });
+        }
+
+        const processFrame = async () => {
+          if (!cameraStream) return;
+          if (video.readyState >= 2) {
+            await poseInstance.send({ image: video });
+          }
+          animFrameId = requestAnimationFrame(processFrame);
+        };
+        processFrame();
+      } catch (err) {
+        showToast('Camera access denied or unavailable');
+        stopPushupCamera();
+      }
+    }
+
+    function stopPushupCamera() {
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((t) => t.stop());
+        cameraStream = null;
+      }
+      const video = document.getElementById('pose-video');
+      video.srcObject = null;
+      document.getElementById('modal-camera').classList.add('hidden');
+      document.getElementById('modal-camera').classList.remove('flex');
+    }
+
+    async function finishPushupSet() {
+      const repsToAdd = setReps;
+      stopPushupCamera(); // Video stream immediately destroyed
+      if (repsToAdd <= 0) return;
+
+      const target = getDayOfYear();
+      const myLog = state.todayLogs[state.user.uid] || { pushups: 0, pushupHistory: [] };
+      const newTotal = (myLog.pushups || 0) + repsToAdd;
+      const newHistory = [...(myLog.pushupHistory || []), repsToAdd];
+      const done = newTotal >= target;
+
+      await saveMyTodayLog({ pushups: newTotal, pushupHistory: newHistory, pushupsDone: done });
+      await syncToApexYear('pushups', newTotal, done);
+      showToast(done ? `Added ${repsToAdd} reps — Daily Push-Ups COMPLETE!` : `Added ${repsToAdd} reps to today's tally`);
+    }
+
+    // =========================================================================
+    // 6. STRAVA OAUTH & SINGLE-RUN SYNC
+    // =========================================================================
+    function startStravaOAuth() {
+      const redirectUri = `${window.location.origin}/`;
+      const url = `https://www.strava.com/oauth/authorize?client_id=${STRAVA_CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&approval_prompt=auto&scope=activity:read_all`;
+      window.location.href = url;
+    }
+
+    async function handleStravaCallbackIfPresent() {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      if (!code || !state.user) return;
+
+      window.history.replaceState({}, document.title, '/');
+      showToast('Connecting Strava...');
+
+      try {
+        const res = await fetch('/api/strava-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+
+        await setDoc(doc(db, 'badgers_challenges', 'squad', 'members', state.user.uid), {
+          stravaRefreshToken: data.refresh_token,
+          stravaName: data.athlete_name || 'Connected',
+        }, { merge: true });
+
+        showToast('Strava connected! Tap Sync Run.');
+      } catch (err) {
+        showToast(`Strava error: ${err.message}`);
+      }
+    }
+
+    async function syncStravaRun() {
+      const me = state.members[state.user?.uid];
+      if (!me?.stravaRefreshToken) {
+        startStravaOAuth();
+        return;
+      }
+
+      const target = getDailyMileageTarget();
+      showToast('Checking Strava for today\'s run...');
+
+      try {
+        const res = await fetch('/api/strava-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            refresh_token: me.stravaRefreshToken,
+            local_date_str: getLocalDateStr(),
+            target_miles: target,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+
+        // Save rotated refresh token
+        if (data.refresh_token) {
+          await setDoc(doc(db, 'badgers_challenges', 'squad', 'members', state.user.uid), {
+            stravaRefreshToken: data.refresh_token,
+          }, { merge: true });
+        }
+
+        if (!data.found) {
+          showToast('No Strava run found for today yet.');
+          return;
+        }
+
+        await saveMyTodayLog({
+          miles: data.miles,
+          runDone: data.passed,
+          runName: data.run_name,
+        });
+
+        if (data.passed) {
+          await syncToApexYear('running', data.miles, true);
+          showToast(`Verified ${data.miles} mi on Strava — Run the Date COMPLETE!`);
+        } else {
+          showToast(`Found ${data.miles} mi run — needs ≥ ${target.toFixed(2)} mi in a single run.`);
+        }
+      } catch (err) {
+        showToast(`Sync failed: ${err.message}`);
+      }
+    }
+
+    // =========================================================================
+    // 7. WEB PUSH NOTIFICATIONS & NUDGES
+    // =========================================================================
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = window.atob(base64);
+      return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
+    }
+
+    async function enablePushNotifications() {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        showToast('Install app to Home Screen first for push notifications.');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        showToast('Notification permission denied.');
+        return;
+      }
+
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+
+      await setDoc(doc(db, 'badgers_challenges', 'squad', 'members', state.user.uid), {
+        pushSubscription: JSON.parse(JSON.stringify(sub)),
+      }, { merge: true });
+
+      showToast('Push notifications enabled!');
+    }
+
+    async function nudgeFriend(targetUid, friendName) {
+      const target = state.members[targetUid];
+      const myName = state.user.displayName?.split(' ')[0] || 'A Badger';
+      const msg = `Get your push-ups & run locked in today!`;
+
+      // 1. Write in-app nudge to Firestore
+      await setDoc(doc(db, 'badgers_challenges', 'squad', 'members', targetUid), {
+        latestNudge: { from: myName, msg, ts: Date.now(), seen: false },
+      }, { merge: true });
+
+      // 2. Send real Web Push if they subscribed
+      if (target?.pushSubscription) {
+        await fetch('/api/send-nudge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            subscription: target.pushSubscription,
+            fromName: myName,
+            message: msg,
+          }),
+        });
+      }
+      showToast(`Nudged ${friendName}!`);
+    }
+
+    function checkIncomingNudge() {
+      const me = state.members[state.user?.uid];
+      const banner = document.getElementById('nudge-banner');
+      if (me?.latestNudge && !me.latestNudge.seen) {
+        document.getElementById('nudge-banner-text').textContent = `${me.latestNudge.from}: "${me.latestNudge.msg}"`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 8. RENDERING
+    // =========================================================================
+    function renderAll() {
+      if (!state.user) return;
+      const now = new Date();
+      const doy = getDayOfYear(now);
+      const mileTarget = getDailyMileageTarget(now);
+
+      document.getElementById('header-date').textContent = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      document.getElementById('header-day-of-year').textContent = `Day ${doy}`;
+      document.getElementById('banner-pushup-target').textContent = `${doy} reps`;
+      document.getElementById('banner-run-target').textContent = `${mileTarget.toFixed(2)} mi`;
+      document.getElementById('header-my-streak').textContent = getUserStreak(state.user.uid);
+
+      const me = state.members[state.user.uid] || {};
+      const myLog = state.todayLogs[state.user.uid] || { pushups: 0, miles: 0, pushupsDone: false, runDone: false };
+
+      // My Push-Ups Card
+      const pCount = myLog.pushups || 0;
+      document.getElementById('my-pushups-count').textContent = `${pCount} / ${doy}`;
+      document.getElementById('my-pushups-bar').style.width = `${Math.min(100, (pCount / doy) * 100)}%`;
+      document.getElementById('card-my-pushups').className = `rounded-2xl p-4 space-y-3 border transition-all ${
+        myLog.pushupsDone ? 'bg-emerald-950/25 border-emerald-500/50' : 'bg-zinc-900 border-zinc-800'
+      }`;
+
+      // My Run Card
+      const rMiles = Number(myLog.miles || 0);
+      document.getElementById('my-run-count').textContent = `${rMiles.toFixed(2)} mi`;
+      document.getElementById('my-run-bar').style.width = `${Math.min(100, (rMiles / mileTarget) * 100)}%`;
+      document.getElementById('my-run-subtitle').textContent = myLog.runName
+        ? `Strava: ${myLog.runName}`
+        : `Single Strava run ≥ ${mileTarget.toFixed(2)} mi`;
+      document.getElementById('card-my-run').className = `rounded-2xl p-4 space-y-3 border transition-all ${
+        myLog.runDone ? 'bg-emerald-950/25 border-emerald-500/50' : 'bg-zinc-900 border-zinc-800'
+      }`;
+      document.getElementById('btn-sync-strava-text').textContent = me.stravaRefreshToken ? 'Sync Today\'s Strava Run' : 'Connect Strava';
+
+      // Settings labels
+      document.getElementById('push-status-label').textContent = me.pushSubscription ? 'Enabled' : 'Off';
+      document.getElementById('settings-strava-status').textContent = me.stravaName || 'Not connected';
+      if (me.apexYearUid && !document.getElementById('input-apex-uid').value) {
+        document.getElementById('input-apex-uid').value = me.apexYearUid;
+      }
+
+      // Render Squad Cards
+      const squadEl = document.getElementById('squad-container');
+      squadEl.innerHTML = '';
+      const uids = Object.keys(state.members);
+      let lockedInCount = 0;
+
+      uids.forEach((uid) => {
+        const m = state.members[uid];
+        const log = state.todayLogs[uid] || { pushups: 0, miles: 0, pushupsDone: false, runDone: false };
+        const bothDone = log.pushupsDone && log.runDone;
+        if (bothDone) lockedInCount++;
+        const streak = getUserStreak(uid);
+        const isMe = uid === state.user.uid;
+
+        const card = document.createElement('div');
+        card.className = `rounded-2xl p-3.5 border ${bothDone ? 'bg-emerald-950/20 border-emerald-500/40' : 'bg-zinc-900 border-zinc-800'}`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-2.5">
+            <div class="flex items-center gap-2.5">
+              <img src="${m.photoURL || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(m.name || 'B') + '&background=C5050C&color=fff'}" class="w-9 h-9 rounded-full border border-zinc-700" />
+              <div>
+                <div class="text-sm font-extrabold text-white flex items-center gap-1.5">
+                  ${m.name || 'Badger'} ${isMe ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-[#C5050C]/30 text-red-300">You</span>' : ''}
+                </div>
+                <div class="text-[11px] text-zinc-400 flex items-center gap-1">
+                  <i data-lucide="flame" class="w-3 h-3 text-[#E61E26]"></i> ${streak}d streak
+                </div>
+              </div>
+            </div>
+            ${!isMe && !bothDone ? `<button data-nudge="${uid}" data-name="${m.name}" class="px-3 py-1.5 rounded-xl bg-[#C5050C]/20 hover:bg-[#C5050C] border border-[#C5050C]/50 text-xs font-bold text-white transition">Nudge</button>` : ''}
+            ${bothDone ? `<span class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold">LOCKED IN</span>` : ''}
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="rounded-xl bg-zinc-950/80 p-2 border ${log.pushupsDone ? 'border-emerald-500/40' : 'border-zinc-800'}">
+              <div class="text-[10px] text-zinc-400">Push-Ups</div>
+              <div class="font-black ${log.pushupsDone ? 'text-emerald-400' : 'text-white'}">${log.pushups || 0} / ${doy}</div>
+            </div>
+            <div class="rounded-xl bg-zinc-950/80 p-2 border ${log.runDone ? 'border-emerald-500/40' : 'border-zinc-800'}">
+              <div class="text-[10px] text-zinc-400">Run the Date</div>
+              <div class="font-black ${log.runDone ? 'text-emerald-400' : 'text-white'}">${Number(log.miles || 0).toFixed(2)} mi</div>
+            </div>
+          </div>
+        `;
+        squadEl.appendChild(card);
+      });
+
+      document.getElementById('squad-done-count').textContent = `${lockedInCount}/${uids.length} locked in`;
+
+      squadEl.querySelectorAll('[data-nudge]').forEach((btn) => {
+        btn.addEventListener('click', () => nudgeFriend(btn.dataset.nudge, btn.dataset.name));
+      });
+
+      if (state.currentTab === 'leaderboard') renderLeaderboard();
+      lucide.createIcons();
+    }
+
+    function renderLeaderboard() {
+      const stats = Object.keys(state.members).map((uid) => {
+        const logs = Object.values(state.allLogs[uid] || {});
+        const totalPushups = logs.reduce((s, l) => s + (l.pushups || 0), 0);
+        const totalMiles = logs.reduce((s, l) => s + Number(l.miles || 0), 0);
+        const streak = getUserStreak(uid);
+        return { uid, name: state.members[uid].name || 'Badger', totalPushups, totalMiles, streak };
+      }).sort((a, b) => b.totalMiles - a.totalMiles);
+
+      document.getElementById('leaderboard-list').innerHTML = stats.map((s, i) => `
+        <div class="flex items-center justify-between p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+          <div class="flex items-center gap-3">
+            <span class="w-6 h-6 rounded-lg bg-[#C5050C]/20 text-[#E61E26] font-black text-xs flex items-center justify-center">#${i + 1}</span>
+            <div>
+              <div class="text-sm font-bold text-white">${s.name}</div>
+              <div class="text-[11px] text-zinc-400">${s.streak}d streak</div>
+            </div>
+          </div>
+          <div class="text-right text-xs">
+            <div class="font-black text-white">${s.totalMiles.toFixed(2)} mi</div>
+            <div class="text-zinc-400 font-semibold">${s.totalPushups.toLocaleString()} reps</div>
+          </div>
+        </div>
+      `).join('');
+
+      Chart.defaults.color = '#A1A1AA';
+      Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
+
+      const labels = stats.map((s) => s.name.split(' ')[0]);
+      if (chartMiles) chartMiles.destroy();
+      chartMiles = new Chart(document.getElementById('chart-squad-miles'), {
+        type: 'bar',
+        data: { labels, datasets: [{ data: stats.map((s) => Number(s.totalMiles.toFixed(2))), backgroundColor: '#C5050C', borderRadius: 8 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+      });
+
+      if (chartPushups) chartPushups.destroy();
+      chartPushups = new Chart(document.getElementById('chart-squad-pushups'), {
+        type: 'bar',
+        data: { labels, datasets: [{ data: stats.map((s) => s.totalPushups), backgroundColor: '#E61E26', borderRadius: 8 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+      });
+    }
+
+    // =========================================================================
+    // 9. AUTH & EVENT LISTENERS
+    // =========================================================================
+    document.getElementById('btn-google-signin').addEventListener('click', async () => {
+      try {
+        await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        document.getElementById('auth-screen').classList.remove('hidden');
+        document.getElementById('app-shell').classList.add('hidden');
+        return;
+      }
+      state.user = user;
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+
+      // Ensure member profile exists
+      await setDoc(doc(db, 'badgers_challenges', 'squad', 'members', user.uid), {
+        name: user.displayName || 'Badger',
+        photoURL: user.photoURL || '',
+      }, { merge: true });
+
+      subscribeSquadData();
+      handleStravaCallbackIfPresent();
+    });
+
+    // Camera buttons
+    document.getElementById('btn-open-camera').addEventListener('click', startPushupCamera);
+    document.getElementById('btn-cancel-camera').addEventListener('click', stopPushupCamera);
+    document.getElementById('btn-finish-camera').addEventListener('click', finishPushupSet);
+
+    document.getElementById('btn-undo-pushups').addEventListener('click', async () => {
+      const myLog = state.todayLogs[state.user?.uid];
+      if (!myLog?.pushupHistory?.length) return;
+      const hist = [...myLog.pushupHistory];
+      const last = hist.pop();
+      const newTotal = Math.max(0, (myLog.pushups || 0) - last);
+      const done = newTotal >= getDayOfYear();
+      await saveMyTodayLog({ pushups: newTotal, pushupHistory: hist, pushupsDone: done });
+      await syncToApexYear('pushups', newTotal, done);
+      showToast(`Undid ${last} push-ups`);
+    });
+
+    // Strava buttons
+    document.getElementById('btn-sync-strava').addEventListener('click', syncStravaRun);
+    document.getElementById('btn-reconnect-strava').addEventListener('click', startStravaOAuth);
+
+    // Settings modal
+    const modalSettings = document.getElementById('modal-settings');
+    document.getElementById('btn-open-settings').addEventListener('click', () => modalSettings.classList.remove('hidden'));
+    document.getElementById('btn-close-settings').addEventListener('click', () => modalSettings.classList.add('hidden'));
+    document.getElementById('btn-enable-push').addEventListener('click', enablePushNotifications);
+    document.getElementById('btn-sign-out').addEventListener('click', () => signOut(auth));
+
+    document.getElementById('btn-save-apex-uid').addEventListener('click', async () => {
+      const uidVal = document.getElementById('input-apex-uid').value.trim();
+      await setDoc(doc(db, 'badgers_challenges', 'squad', 'members', state.user.uid), {
+        apexYearUid: uidVal,
+      }, { merge: true });
+      showToast('Apex Year Sync ID saved!');
+    });
+
+    document.getElementById('btn-dismiss-nudge').addEventListener('click', async () => {
+      const me = state.members[state.user?.uid];
+      if (me?.latestNudge) {
+        await setDoc(doc(db, 'badgers_challenges', 'squad', 'members', state.user.uid), {
+          latestNudge: { ...me.latestNudge, seen: true },
+        }, { merge: true });
+      }
+    });
+
+    // Tab switching
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.currentTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.remove('hidden');
+        document.querySelectorAll('.nav-btn').forEach((b) => {
+          const active = b.dataset.tab === state.currentTab;
+          b.className = `nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+            active ? 'text-[#E61E26] bg-[#C5050C]/15 font-bold' : 'text-zinc-400 hover:text-zinc-200 font-semibold'
+          }`;
+        });
+        if (state.currentTab === 'leaderboard') renderLeaderboard();
+      });
+    });
+
+    // Register Service Worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js');
+    }
+    lucide.createIcons();
+  </script>
+</body>
+</html>
