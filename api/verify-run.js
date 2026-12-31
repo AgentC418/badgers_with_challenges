@@ -24,6 +24,8 @@ ${historySummary}
 
 Inspect the screenshot carefully and return ONLY a JSON object with these exact keys:
 {
+  "activity_type": "run" | "walk" | "other",
+  "walk_indicators_found": boolean,
   "is_valid_run": boolean,
   "date_matches_today": boolean,
   "looks_authentic": boolean,
@@ -37,16 +39,20 @@ Inspect the screenshot carefully and return ONLY a JSON object with these exact 
 }
 
 Strict Verification Rules:
-1. "is_valid_run": true ONLY if the image clearly shows ONE completed running workout (outdoor run, trail run, treadmill run) inside a real fitness app (Strava, Apple Fitness, Nike Run Club, Garmin, Coros, Polar, MapMyRun, etc.). Set false for walks, cycling, daily step counts, or weekly/monthly totals.
-2. "date_matches_today": true ONLY if the workout date explicitly matches ${readableDate} / ${localDateStr}, says "Today", or shows a same-day relative timestamp (e.g., "10m ago"). If no date is visible anywhere, or it shows another day, set false.
-3. "looks_authentic": true if the UI, fonts, alignment, and workout metrics look genuine (bonus confidence for GPS map, splits, HR, or elevation). Set false if numbers look Photoshopped, misaligned, altered via browser DevTools, or if the distance/time/pace math does not add up (miles * avg_pace_min_per_mile must roughly match duration_minutes within 15% when both are visible). Also set false if avg_pace_min_per_mile is faster than 4.5 min/mi or slower than 18.0 min/mi.
-4. "trend_consistent": Compare the pace, app style, and workout stats against the runner's recent history above. Set true if there is no history yet OR if the run is reasonably consistent with their recent trend (normal day-to-day variation, slightly faster/slower, or switching apps occasionally is fine). Set false ONLY if there is a major red flag—such as an implausible jump (e.g., suddenly running 2+ min/mi faster than their normal pace over a long distance) or stats/timestamps that look recycled from a prior logged run.
+1. RUN VS. WALK CHECK ("activity_type" & "walk_indicators_found"):
+   - Inspect the workout title, category label, and activity icon (e.g., Strava running icon vs. walking icon, Apple Fitness "Outdoor Run" vs. "Outdoor Walk", Garmin "Running" vs. "Walking", Nike Run Club).
+   - Set "activity_type" to "walk" and "walk_indicators_found" to true if the screenshot says "Walk", "Walking", "Outdoor Walk", "Indoor Walk", "Hike", "Hiking", shows a walking person icon, or shows a walking pace slower than 14:30 /mi (9:00 /km) without an explicit "Run" label.
+   - Set "activity_type" to "other" for cycling, daily step totals, or weekly/monthly summaries.
+   - Set "is_valid_run" to true ONLY when "activity_type" is "run" and "walk_indicators_found" is false.
+2. "date_matches_today": true ONLY if the workout date explicitly matches ${readableDate} / ${localDateStr}, says "Today", or shows a same-day relative timestamp (e.g., "10m ago"). If no date is visible, or it shows another day, set false.
+3. "looks_authentic": true if the UI, fonts, alignment, and workout metrics look genuine. Set false if numbers look edited/misaligned, or if the distance/time/pace math does not add up (miles * avg_pace_min_per_mile must roughly match duration_minutes within 15% when both are visible). Also set false if avg_pace_min_per_mile is faster than 4.5 min/mi or slower than 15.5 min/mi.
+4. "trend_consistent": Compare the pace and workout stats against the runner's recent history above. Set true if there is no history yet OR if the run is reasonably consistent with their recent trend. Set false ONLY for a major red flag (e.g., suddenly running 2+ min/mi faster than normal over a long distance, or recycled stats).
 5. "miles": single-run distance in miles rounded to 2 decimal places (convert km * 0.621371 if in km).
 6. "duration_minutes": total workout duration in decimal minutes (0 if not shown).
 7. "avg_pace_min_per_mile": average pace in decimal minutes per mile (e.g., 8:30/mi = 8.5; 0 if not shown).
 8. "pace_display": formatted pace string like "8:30 /mi" (or "" if not shown).
 9. "label": short app + title string (e.g., "Strava — Morning Run").
-10. "reason": clear 1-sentence explanation of why it passed or failed.`;
+10. "reason": clear 1-sentence explanation of why it passed or failed (explicitly state if it was rejected for being a walk).`;
 
   try {
     const geminiRes = await fetch(
@@ -88,10 +94,12 @@ Strict Verification Rules:
     const miles = Number(Number(parsed.miles || 0).toFixed(2));
     const paceNum = Number(parsed.avg_pace_min_per_mile || 0);
 
-    // Server-side hard guardrails on top of Gemini's judgment
-    const pacePlausible = paceNum === 0 || (paceNum >= 4.5 && paceNum <= 18.0);
+    // Server-side guardrails: must be a confirmed run (not a walk) at a running pace
+    const isConfirmedRun = parsed.is_valid_run && parsed.activity_type === 'run' && !parsed.walk_indicators_found;
+    const pacePlausible = paceNum === 0 || (paceNum >= 4.5 && paceNum <= 15.5);
+
     const passed = Boolean(
-      parsed.is_valid_run &&
+      isConfirmedRun &&
       parsed.date_matches_today &&
       parsed.looks_authentic &&
       parsed.trend_consistent &&
@@ -100,13 +108,17 @@ Strict Verification Rules:
     );
 
     let reason = parsed.reason || '';
-    if (!parsed.date_matches_today) {
+    if (parsed.activity_type === 'walk' || parsed.walk_indicators_found) {
+      reason = reason || 'Rejected: this screenshot looks like a walk rather than a run.';
+    } else if (!isConfirmedRun) {
+      reason = reason || 'Rejected: screenshot must show a single completed running workout.';
+    } else if (!parsed.date_matches_today) {
       reason = reason || 'Screenshot must clearly show today\'s date.';
     } else if (!parsed.looks_authentic || !pacePlausible) {
-      reason = reason || 'Screenshot failed authenticity or pace verification.';
+      reason = reason || 'Screenshot failed authenticity or running-pace verification.';
     } else if (!parsed.trend_consistent) {
       reason = reason || 'Run stats look inconsistent with your recent run history.';
-    } else if (parsed.is_valid_run && miles < Number(targetMiles)) {
+    } else if (miles < Number(targetMiles)) {
       reason = `Verified ${miles.toFixed(2)} mi, but today requires at least ${Number(targetMiles).toFixed(2)} mi in a single run.`;
     }
 
