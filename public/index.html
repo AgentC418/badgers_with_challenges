@@ -141,10 +141,6 @@
 
           <!-- Push-Ups Card -->
           <div id="card-my-pushups" class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3 transition-all">
-            <div class="text-[11px] font-semibold text-zinc-300 bg-zinc-950/75 border border-zinc-800/90 rounded-xl px-3 py-2 flex items-center gap-2">
-              <i data-lucide="list-checks" class="w-3.5 h-3.5 text-[#E61E26] shrink-0"></i>
-              <span id="my-pushups-plan">Recommended: —</span>
-            </div>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center">
@@ -160,6 +156,11 @@
 
             <div class="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
               <div id="my-pushups-bar" class="h-full bg-gradient-to-r from-[#9B0000] to-[#E61E26] rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+
+            <div class="text-[11px] font-semibold text-zinc-300 bg-zinc-950/75 border border-zinc-800/90 rounded-xl px-3 py-2 flex items-center gap-2">
+              <i data-lucide="list-checks" class="w-3.5 h-3.5 text-[#E61E26] shrink-0"></i>
+              <span id="my-pushups-plan">Recommended: —</span>
             </div>
 
             <div class="flex items-center gap-2">
@@ -260,7 +261,7 @@
           <div id="ai-rep-counter" class="text-4xl font-black text-white leading-none mt-0.5">0</div>
         </div>
         <div class="px-3 py-1.5 rounded-xl bg-black/75 border border-[#C5050C]/60 text-xs font-bold text-white" id="ai-phase-badge">
-          Position side/front in frame
+          Get in plank (side view)
         </div>
       </div>
 
@@ -332,7 +333,7 @@
     import { initializeFirestore, doc, setDoc, getDoc, collection, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // =========================================================================
-    // 1. CONFIGURATION (Paste your Public VAPID Key here)
+    // 1. CONFIGURATION
     // =========================================================================
     const VAPID_PUBLIC_KEY = "BDMaAY9-n3O1oYpKCCJPPLZEjwiBgjT8iV9EAHr0WHW0-BS08vNBMbwVufKQADLvcmKhlbcn39m927NHlxNZlW0";
     const APEX_APP_ID = "apex-year-habit-tracker";
@@ -482,8 +483,8 @@
       return streak;
     }
 
-  // =========================================================================
-    // 5. LIVE AI PUSH-UP CAMERA (Balanced Anti-Cheat — No Knee Requirement)
+    // =========================================================================
+    // 5. LIVE AI PUSH-UP CAMERA (Anti-Cheat: Blocks Sitting & Knee Push-Ups)
     // =========================================================================
     let poseInstance = null;
     let cameraStream = null;
@@ -508,7 +509,7 @@
       topWristY = null;
       lastRepTime = 0;
       document.getElementById('ai-rep-counter').textContent = '0';
-      document.getElementById('ai-phase-badge').textContent = 'Get in plank position';
+      document.getElementById('ai-phase-badge').textContent = 'Get in full plank (side view)';
       document.getElementById('modal-camera').classList.remove('hidden');
       document.getElementById('modal-camera').classList.add('flex');
 
@@ -547,33 +548,58 @@
               return;
             }
 
-            // Pick whichever arm is more clearly visible (left: 11,13,15,23 | right: 12,14,16,24)
-            const leftArmVis = (lm[11].visibility + lm[13].visibility + lm[15].visibility) / 3;
-            const rightArmVis = (lm[12].visibility + lm[14].visibility + lm[16].visibility) / 3;
-            const [sIdx, eIdx, wIdx, hIdx] = leftArmVis >= rightArmVis ? [11, 13, 15, 23] : [12, 14, 16, 24];
+            // Pick whichever side of the body faces the camera more clearly
+            // Left: 11 shoulder, 13 elbow, 15 wrist, 23 hip, 25 knee, 27 ankle
+            // Right: 12 shoulder, 14 elbow, 16 wrist, 24 hip, 26 knee, 28 ankle
+            const leftIdx = [11, 13, 15, 23, 25, 27];
+            const rightIdx = [12, 14, 16, 24, 26, 28];
+            const leftVis = leftIdx.slice(0, 5).reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 5;
+            const rightVis = rightIdx.slice(0, 5).reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 5;
+            const [sIdx, eIdx, wIdx, hIdx, kIdx, aIdx] = leftVis >= rightVis ? leftIdx : rightIdx;
 
             const shoulder = lm[sIdx];
             const elbow = lm[eIdx];
             const wrist = lm[wIdx];
             const hip = lm[hIdx];
+            const knee = lm[kIdx];
+            const ankle = lm[aIdx];
 
-            // 1. Only require shoulder, elbow & wrist (no knees needed)
-            if (Math.min(shoulder.visibility, elbow.visibility, wrist.visibility) < 0.4) {
-              badge.textContent = 'Show your arm & shoulder clearly';
+            // 1. Require upper body + hip & knee with forgiving 0.35 threshold
+            const armOk = Math.min(shoulder.visibility, elbow.visibility, wrist.visibility) >= 0.4;
+            const bodyOk = (hip?.visibility || 0) >= 0.35 && (knee?.visibility || 0) >= 0.35;
+            if (!armOk || !bodyOk) {
+              pushupStage = 'up';
+              topShoulderY = null;
+              badge.textContent = 'Show arm, hips & knees in frame';
               return;
             }
 
-            // 2. Anti-sitting check: if hip is visible, shoulders shouldn't be way above hips
-            const hipVisible = (hip?.visibility || 0) >= 0.3;
-            const uprightSitting = hipVisible && (hip.y - shoulder.y) > 0.28;
+            const ankleVisible = (ankle?.visibility || 0) >= 0.25;
 
-            // 3. Hands must be below/near shoulder level (blocks overhead/air waving)
+            // 2. Anti-sitting check (shoulders shouldn't be way above hips)
+            const uprightSitting = (hip.y - shoulder.y) > 0.28;
+
+            // 3. Hands must be planted below/near shoulder level
             const handsPlanted = wrist.y >= shoulder.y - 0.04;
 
-            const formValid = !uprightSitting && handsPlanted;
+            // 4. Anti-knee-pushup checks
+            const plankAngle = calculateAngle(shoulder, hip, knee);
+            const hipsBent = plankAngle < 140; // Catches sitting & tabletop knees
+
+            let onKnees = false;
+            if (ankleVisible) {
+              const kneeAngle = calculateAngle(hip, knee, ankle);
+              const feetLifted = ankle.y < knee.y - 0.01;
+              if (kneeAngle < 135 || feetLifted) onKnees = true;
+            } else {
+              // If feet/ankles are hidden, block if knee is resting down at floor/wrist height
+              if (knee.y >= wrist.y - 0.015) onKnees = true;
+            }
+
+            const formValid = !uprightSitting && handsPlanted && !hipsBent && !onKnees;
             const elbowAngle = calculateAngle(shoulder, elbow, wrist);
 
-            // Draw skeleton (green = valid, red = blocked)
+            // Draw skeleton (green = valid full push-up, red = blocked)
             const drawLine = (p1, p2, color) => {
               ctx.strokeStyle = color;
               ctx.lineWidth = 5;
@@ -586,9 +612,11 @@
             const lineColor = formValid ? '#22C55E' : '#E61E26';
             drawLine(shoulder, elbow, lineColor);
             drawLine(elbow, wrist, lineColor);
-            if (hipVisible) drawLine(shoulder, hip, lineColor);
+            drawLine(shoulder, hip, lineColor);
+            drawLine(hip, knee, lineColor);
+            if (ankleVisible) drawLine(knee, ankle, lineColor);
 
-            const pts = hipVisible ? [shoulder, elbow, wrist, hip] : [shoulder, elbow, wrist];
+            const pts = ankleVisible ? [shoulder, elbow, wrist, hip, knee, ankle] : [shoulder, elbow, wrist, hip, knee];
             pts.forEach((pt) => {
               ctx.fillStyle = '#FFFFFF';
               ctx.beginPath();
@@ -602,6 +630,18 @@
               badge.textContent = 'Get into plank (no sitting!)';
               return;
             }
+            if (onKnees) {
+              pushupStage = 'up';
+              topShoulderY = null;
+              badge.textContent = 'Get off your knees! Straighten legs';
+              return;
+            }
+            if (hipsBent) {
+              pushupStage = 'up';
+              topShoulderY = null;
+              badge.textContent = `Straighten core (${Math.round(plankAngle)}°)`;
+              return;
+            }
             if (!handsPlanted) {
               pushupStage = 'up';
               topShoulderY = null;
@@ -609,7 +649,7 @@
               return;
             }
 
-            // 4. Rep counter: requires shoulders to actually drop while wrists stay anchored
+            // 5. Rep counter: requires shoulders to actually drop while wrists stay anchored
             if (elbowAngle >= 145) {
               if (pushupStage === 'down') {
                 const now = Date.now();
@@ -621,7 +661,7 @@
                   badge.textContent = `REP #${setReps} COUNTED!`;
                 }
               } else {
-                badge.textContent = `READY (${Math.round(elbowAngle)}°) — Go down`;
+                badge.textContent = `PLANK READY (${Math.round(elbowAngle)}°) — Go down`;
               }
               pushupStage = 'up';
               topShoulderY = shoulder.y;
@@ -680,6 +720,7 @@
       await syncToApexYear('pushups', newTotal, done);
       showToast(done ? `Added ${repsToAdd} reps — Daily Push-Ups COMPLETE!` : `Added ${repsToAdd} reps to today's tally`);
     }
+
     // =========================================================================
     // 6. AI SCREENSHOT RUN VERIFICATION (Duplicate Hash + Trend Check)
     // =========================================================================
@@ -723,13 +764,11 @@
         const todayStr = getLocalDateStr();
         const fileHash = await getFileHash(file);
 
-        // Gather user's past verified runs for duplicate + trend checking
         const userHistory = state.allLogs[state.user.uid] || {};
         const pastEntries = Object.values(userHistory)
           .filter((l) => l.date !== todayStr && l.runDone)
           .sort((a, b) => b.date.localeCompare(a.date));
 
-        // 1. Block exact duplicate screenshot reuse from any previous day
         if (pastEntries.some((l) => l.screenshotHash && l.screenshotHash === fileHash)) {
           showToast('Duplicate screenshot detected — upload a new run from today.', 5000);
           return;
@@ -882,7 +921,7 @@
       const pCount = myLog.pushups || 0;
       document.getElementById('my-pushups-count').textContent = `${pCount} / ${doy}`;
       document.getElementById('my-pushups-bar').style.width = `${Math.min(100, (pCount / doy) * 100)}%`;
-      // Recommended sets breakdown based on remaining reps today
+
       const remainingReps = Math.max(0, doy - pCount);
       const planEl = document.getElementById('my-pushups-plan');
       if (planEl) {
@@ -899,6 +938,7 @@
             : `Recommended: ${fullSets} sets of ${perSet} + 1 set of ${leftover}`;
         }
       }
+
       document.getElementById('card-my-pushups').className = `rounded-2xl p-4 space-y-3 border transition-all ${
         myLog.pushupsDone ? 'bg-emerald-950/25 border-emerald-500/50' : 'bg-zinc-900 border-zinc-800'
       }`;
