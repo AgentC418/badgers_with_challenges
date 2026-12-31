@@ -402,6 +402,16 @@
         </button>
       </div>
 
+      <!-- Display Name -->
+      <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 space-y-2">
+        <div class="text-xs font-bold text-white">Display Name</div>
+        <p class="text-[11px] text-zinc-400">Change how your name appears on the squad feed, charts, and nudges.</p>
+        <div class="flex gap-2">
+          <input id="input-display-name" type="text" maxlength="24" placeholder="Enter your name..." class="flex-1 bg-zinc-900 border border-zinc-700 focus:border-[#E61E26] rounded-xl px-3 py-2 text-xs text-white outline-none" />
+          <button id="btn-save-display-name" class="px-3.5 py-2 rounded-xl bg-[#C5050C] hover:bg-[#E61E26] text-white font-bold text-xs transition">Save</button>
+        </div>
+      </div>
+
       <!-- Push Notifications -->
       <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 space-y-2">
         <div class="flex items-center justify-between">
@@ -636,7 +646,7 @@
     }
 
     // =========================================================================
-    // 5. LIVE AI PUSH-UP CAMERA (Smoothed Tracking + Rep-in-Progress Lock)
+    // 5. LIVE AI PUSH-UP CAMERA (Smoothed + Mid-Rep Knee-Drop Detection)
     // =========================================================================
     let poseInstance = null;
     let cameraStream = null;
@@ -752,13 +762,15 @@
             const elbow = smoothPoint('e', lm[eIdx], 0.35);
             const wrist = smoothPoint('w', lm[wIdx], 0.35);
             const hip = smoothPoint('h', lm[hIdx], 0.28);
-            const knee = smoothPoint('k', lm[kIdx], 0.22);
-            const ankle = smoothPoint('a', lm[aIdx], 0.22);
+            const knee = smoothPoint('k', lm[kIdx], 0.24);
+            const ankle = smoothPoint('a', lm[aIdx], 0.24);
 
             const now = Date.now();
             const armOk = Math.min(shoulder.visibility, elbow.visibility, wrist.visibility) >= 0.4;
-            const hipOk = hip.visibility >= 0.3;
-            const legsVisible = knee.visibility >= 0.28 && ankle.visibility >= 0.22;
+            const hipOk = hip.visibility >= 0.28;
+            const kneeVisible = knee.visibility >= 0.25;
+            const ankleVisible = ankle.visibility >= 0.20;
+            const legsVisible = kneeVisible && ankleVisible;
             const allVisible = armOk && hipOk && legsVisible;
 
             const uprightSitting = hipOk && (hip.y - shoulder.y) > 0.28;
@@ -767,20 +779,26 @@
             const plankAngle = calculateAngle(shoulder, hip, knee);
             const kneeAngle = calculateAngle(hip, knee, ankle);
 
-            const hipsBent = hipOk && knee.visibility >= 0.28 && plankAngle < 142;
+            // Knee-down / core-collapse checks (run continuously even mid-rep!)
+            const hipsBent = hipOk && kneeVisible && plankAngle < 140;
             const kneesBent = legsVisible && kneeAngle < 150;
             const kneesNotElevated = legsVisible && (ankle.y - knee.y) < 0.015;
-            const onKnees = kneesBent || kneesNotElevated;
+            // Catches knee touching the floor even if ankle drops out of view mid-rep
+            const kneeDroppedToFloor = kneeVisible && (knee.y >= wrist.y - 0.02);
+            const onKnees = kneesBent || kneesNotElevated || kneeDroppedToFloor;
 
             const fullPlankGood = allVisible && !uprightSitting && handsPlanted && !hipsBent && !onKnees;
+
             if (fullPlankGood) {
-              plankLockedUntil = now + 4500;
-            } else if (onKnees && knee.visibility >= 0.45 && ankle.visibility >= 0.45) {
+              // Valid full plank at top refreshes a 2.8s active rep window
+              plankLockedUntil = now + 2800;
+            } else if (onKnees || hipsBent || uprightSitting || !handsPlanted) {
+              // Immediately break lock if knee drops or form collapses mid-rep
               plankLockedUntil = 0;
             }
 
             const repInProgress = now <= plankLockedUntil;
-            const formValid = fullPlankGood || (repInProgress && armOk && handsPlanted && !uprightSitting);
+            const formValid = fullPlankGood || (repInProgress && armOk && handsPlanted && !uprightSitting && !onKnees && !hipsBent);
 
             const mainColor = formValid ? '#22C55E' : '#EF4444';
             const glowColor = formValid ? 'rgba(34, 197, 94, 0.85)' : 'rgba(239, 68, 68, 0.85)';
@@ -831,6 +849,8 @@
               topShoulderY = null;
               if (uprightSitting) {
                 setCameraVisualStatus(false, 'Get into plank (no sitting!)');
+              } else if (kneeDroppedToFloor) {
+                setCameraVisualStatus(false, 'Knee touched floor — lift knees!');
               } else if (onKnees) {
                 setCameraVisualStatus(false, `Get off your knees! (leg ${Math.round(kneeAngle)}°)`);
               } else if (hipsBent) {
@@ -851,6 +871,10 @@
                   lastRepTime = now;
                   document.getElementById('ai-rep-counter').textContent = setReps;
                   setCameraVisualStatus(true, `REP #${setReps} COUNTED!`);
+                  // Require full plank to re-verify at top before next rep
+                  if (!fullPlankGood) {
+                    plankLockedUntil = Math.min(plankLockedUntil, now + 600);
+                  }
                 }
               } else {
                 setCameraVisualStatus(true, `PLANK LOCKED (${Math.round(elbowAngle)}°) — Go down`);
@@ -864,7 +888,7 @@
 
               if (shoulderDropped && wristAnchored) {
                 pushupStage = 'down';
-                plankLockedUntil = Math.max(plankLockedUntil, now + 3500);
+                plankLockedUntil = Math.max(plankLockedUntil, now + 2000);
                 setCameraVisualStatus(true, `REP IN PROGRESS • DOWN (${Math.round(elbowAngle)}°) — Push up!`);
               } else {
                 setCameraVisualStatus(true, 'Drop chest lower (keep hands planted)');
@@ -1054,7 +1078,7 @@
 
     async function nudgeFriend(targetUid, friendName) {
       const target = state.members[targetUid];
-      const myName = state.user.displayName?.split(' ')[0] || 'A Badger';
+      const myName = (state.members[state.user.uid]?.name || state.user.displayName || 'A Badger').split(' ')[0];
       const msg = `Get your push-ups & run locked in today!`;
 
       await setDoc(doc(db, 'badgers_challenges', 'squad', 'members', targetUid), {
@@ -1143,6 +1167,10 @@
 
       // Settings labels
       document.getElementById('push-status-label').textContent = me.pushSubscription ? 'Enabled' : 'Off';
+      const nameInput = document.getElementById('input-display-name');
+      if (nameInput && document.activeElement !== nameInput && me.name) {
+        nameInput.value = me.name;
+      }
       if (me.apexYearUid && !document.getElementById('input-apex-uid').value) {
         document.getElementById('input-apex-uid').value = me.apexYearUid;
       }
@@ -1209,7 +1237,6 @@
       const uids = Object.keys(state.members);
       const allDates = getAllLoggedDatesSorted();
 
-      // 1. KPIs & Yearly Personal Goals
       const myBest = getUserBestStreak(state.user.uid);
       let squadMiles = 0;
       let squadPushups = 0;
@@ -1249,12 +1276,10 @@
       document.getElementById('stat-my-miles-goal').textContent = `${myMiles.toFixed(2)} / ${YEARLY_MILEAGE_GOAL.toLocaleString()} mi`;
       document.getElementById('stat-my-miles-bar').style.width = `${Math.min(100, (myMiles / YEARLY_MILEAGE_GOAL) * 100)}%`;
 
-      // Common Chart.js defaults
       Chart.defaults.color = '#A1A1AA';
       Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
       Chart.defaults.font.family = 'Inter, sans-serif';
 
-      // Build date window for Race Charts
       const today = new Date();
       let daysCount = state.statsRange === '7' ? 7 : state.statsRange === '30' ? 30 : Math.max(7, allDates.length);
       const windowDates = [];
@@ -1266,7 +1291,6 @@
         windowLabels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
       }
 
-      // 2. Chart 1 & 2: Cumulative Miles Race & Push-Ups Race vs. Pace
       const milesPace = [];
       const pushupsPace = [];
       let cumTargetMiles = 0;
@@ -1360,7 +1384,6 @@
         },
       });
 
-      // 3. Chart 3: Squad Consistency (%)
       const totalDays = Math.max(1, allDates.length);
       const memberLabels = uids.map((uid) => (state.members[uid].name || 'Badger').split(' ')[0]);
       const pushupPct = uids.map((uid) => {
@@ -1395,7 +1418,6 @@
         },
       });
 
-      // 4. Chart 4: Overachiever Bonus Miles
       const bonusData = uids.map((uid) => {
         let extra = 0;
         const userLogs = state.allLogs[uid] || {};
@@ -1429,12 +1451,11 @@
         },
       });
 
-      // 5. Chart 5: Day-of-Week Squad Performance
       const dowTotals = [0, 0, 0, 0, 0, 0, 0];
       const dowCounts = [0, 0, 0, 0, 0, 0, 0];
       allDates.forEach((ds) => {
         const d = new Date(ds + 'T00:00:00');
-        const idx = (d.getDay() + 6) % 7; // Mon=0 .. Sun=6
+        const idx = (d.getDay() + 6) % 7;
         let possible = uids.length * 2;
         let done = 0;
         uids.forEach((uid) => {
@@ -1530,10 +1551,14 @@
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
 
-      await setDoc(doc(db, 'badgers_challenges', 'squad', 'members', user.uid), {
-        name: user.displayName || 'Badger',
-        photoURL: user.photoURL || '',
-      }, { merge: true });
+      // Preserve custom display name if the user has already set one
+      const memberRef = doc(db, 'badgers_challenges', 'squad', 'members', user.uid);
+      const memberSnap = await getDoc(memberRef);
+      const payload = { photoURL: user.photoURL || '' };
+      if (!memberSnap.exists() || !memberSnap.data().customName) {
+        payload.name = user.displayName || 'Badger';
+      }
+      await setDoc(memberRef, payload, { merge: true });
 
       subscribeSquadData();
     });
@@ -1569,6 +1594,19 @@
     document.getElementById('btn-close-settings').addEventListener('click', () => modalSettings.classList.add('hidden'));
     document.getElementById('btn-enable-push').addEventListener('click', enablePushNotifications);
     document.getElementById('btn-sign-out').addEventListener('click', () => signOut(auth));
+
+    document.getElementById('btn-save-display-name').addEventListener('click', async () => {
+      const newName = document.getElementById('input-display-name').value.trim();
+      if (!newName) {
+        showToast('Name cannot be empty');
+        return;
+      }
+      await setDoc(doc(db, 'badgers_challenges', 'squad', 'members', state.user.uid), {
+        name: newName,
+        customName: true,
+      }, { merge: true });
+      showToast(`Display name updated to ${newName}!`);
+    });
 
     document.getElementById('btn-save-apex-uid').addEventListener('click', async () => {
       const uidVal = document.getElementById('input-apex-uid').value.trim();
