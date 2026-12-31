@@ -141,6 +141,10 @@
 
           <!-- Push-Ups Card -->
           <div id="card-my-pushups" class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3 transition-all">
+            <div class="text-[11px] font-semibold text-zinc-300 bg-zinc-950/75 border border-zinc-800/90 rounded-xl px-3 py-2 flex items-center gap-2">
+              <i data-lucide="list-checks" class="w-3.5 h-3.5 text-[#E61E26] shrink-0"></i>
+              <span id="my-pushups-plan">Recommended: —</span>
+            </div>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center">
@@ -479,7 +483,7 @@
     }
 
   // =========================================================================
-    // 5. LIVE AI PUSH-UP CAMERA (Anti-Cheat Full-Body Plank + Shoulder Drop)
+    // 5. LIVE AI PUSH-UP CAMERA (Balanced Anti-Cheat — No Knee Requirement)
     // =========================================================================
     let poseInstance = null;
     let cameraStream = null;
@@ -504,7 +508,7 @@
       topWristY = null;
       lastRepTime = 0;
       document.getElementById('ai-rep-counter').textContent = '0';
-      document.getElementById('ai-phase-badge').textContent = 'Prop phone on floor (side view)';
+      document.getElementById('ai-phase-badge').textContent = 'Get in plank position';
       document.getElementById('modal-camera').classList.remove('hidden');
       document.getElementById('modal-camera').classList.add('flex');
 
@@ -527,8 +531,8 @@
           poseInstance.setOptions({
             modelComplexity: 1,
             smoothLandmarks: true,
-            minDetectionConfidence: 0.65,
-            minTrackingConfidence: 0.65,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5,
           });
 
           poseInstance.onResults((results) => {
@@ -539,50 +543,37 @@
             const badge = document.getElementById('ai-phase-badge');
             const lm = results.poseLandmarks;
             if (!lm) {
-              badge.textContent = 'No body detected — step into side view';
+              badge.textContent = 'Step into frame';
               return;
             }
 
-            // Pick whichever side of the body faces the camera more clearly
-            // Left: 11 shoulder, 13 elbow, 15 wrist, 23 hip, 25 knee
-            // Right: 12 shoulder, 14 elbow, 16 wrist, 24 hip, 26 knee
-            const leftIdx = [11, 13, 15, 23, 25];
-            const rightIdx = [12, 14, 16, 24, 26];
-            const leftVis = leftIdx.reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 5;
-            const rightVis = rightIdx.reduce((s, i) => s + (lm[i]?.visibility || 0), 0) / 5;
-            const [sIdx, eIdx, wIdx, hIdx, kIdx] = leftVis >= rightVis ? leftIdx : rightIdx;
+            // Pick whichever arm is more clearly visible (left: 11,13,15,23 | right: 12,14,16,24)
+            const leftArmVis = (lm[11].visibility + lm[13].visibility + lm[15].visibility) / 3;
+            const rightArmVis = (lm[12].visibility + lm[14].visibility + lm[16].visibility) / 3;
+            const [sIdx, eIdx, wIdx, hIdx] = leftArmVis >= rightArmVis ? [11, 13, 15, 23] : [12, 14, 16, 24];
 
             const shoulder = lm[sIdx];
             const elbow = lm[eIdx];
             const wrist = lm[wIdx];
             const hip = lm[hIdx];
-            const knee = lm[kIdx];
 
-            // 1. Require full-body visibility (shoulder -> knee + arm)
-            const minVis = Math.min(shoulder.visibility, elbow.visibility, wrist.visibility, hip.visibility, knee.visibility);
-            if (minVis < 0.55) {
-              pushupStage = 'up';
-              topShoulderY = null;
-              badge.textContent = 'Step back: show shoulders, hips & knees';
+            // 1. Only require shoulder, elbow & wrist (no knees needed)
+            if (Math.min(shoulder.visibility, elbow.visibility, wrist.visibility) < 0.4) {
+              badge.textContent = 'Show your arm & shoulder clearly';
               return;
             }
 
-            // 2. Horizontal torso check (blocks sitting or standing upright)
-            const torsoDx = Math.abs(shoulder.x - hip.x);
-            const torsoDy = Math.abs(shoulder.y - hip.y);
-            const isHorizontal = torsoDx > torsoDy * 1.1;
+            // 2. Anti-sitting check: if hip is visible, shoulders shouldn't be way above hips
+            const hipVisible = (hip?.visibility || 0) >= 0.3;
+            const uprightSitting = hipVisible && (hip.y - shoulder.y) > 0.28;
 
-            // 3. Straight plank alignment check (shoulder-hip-knee >= 145 deg blocks sitting)
-            const plankAngle = calculateAngle(shoulder, hip, knee);
-            const isPlankStraight = plankAngle >= 145;
+            // 3. Hands must be below/near shoulder level (blocks overhead/air waving)
+            const handsPlanted = wrist.y >= shoulder.y - 0.04;
 
-            // 4. Hands positioned below/at shoulder level (blocks air push-ups)
-            const handsDown = wrist.y >= shoulder.y - 0.02;
-
-            const formValid = isHorizontal && isPlankStraight && handsDown;
+            const formValid = !uprightSitting && handsPlanted;
             const elbowAngle = calculateAngle(shoulder, elbow, wrist);
 
-            // Draw full-body skeleton (green = valid plank, red = invalid form)
+            // Draw skeleton (green = valid, red = blocked)
             const drawLine = (p1, p2, color) => {
               ctx.strokeStyle = color;
               ctx.lineWidth = 5;
@@ -595,61 +586,55 @@
             const lineColor = formValid ? '#22C55E' : '#E61E26';
             drawLine(shoulder, elbow, lineColor);
             drawLine(elbow, wrist, lineColor);
-            drawLine(shoulder, hip, lineColor);
-            drawLine(hip, knee, lineColor);
+            if (hipVisible) drawLine(shoulder, hip, lineColor);
 
-            [shoulder, elbow, wrist, hip, knee].forEach((pt) => {
+            const pts = hipVisible ? [shoulder, elbow, wrist, hip] : [shoulder, elbow, wrist];
+            pts.forEach((pt) => {
               ctx.fillStyle = '#FFFFFF';
               ctx.beginPath();
               ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 6, 0, 2 * Math.PI);
               ctx.fill();
             });
 
-            if (!isHorizontal) {
+            if (uprightSitting) {
               pushupStage = 'up';
               topShoulderY = null;
-              badge.textContent = 'Get horizontal in plank (no sitting!)';
+              badge.textContent = 'Get into plank (no sitting!)';
               return;
             }
-            if (!isPlankStraight) {
-              pushupStage = 'up';
-              topShoulderY = null;
-              badge.textContent = `Straighten body (${Math.round(plankAngle)}° — keep core tight)`;
-              return;
-            }
-            if (!handsDown) {
+            if (!handsPlanted) {
               pushupStage = 'up';
               topShoulderY = null;
               badge.textContent = 'Keep hands planted on the floor';
               return;
             }
 
-            // 5. Rep state machine with anchored-wrist & real shoulder-drop check
-            if (elbowAngle >= 155) {
+            // 4. Rep counter: requires shoulders to actually drop while wrists stay anchored
+            if (elbowAngle >= 145) {
               if (pushupStage === 'down') {
                 const now = Date.now();
-                const wristStable = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.08;
-                if (wristStable && now - lastRepTime >= 600) {
+                const wristStable = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.10;
+                if (wristStable && now - lastRepTime >= 500) {
                   setReps++;
                   lastRepTime = now;
                   document.getElementById('ai-rep-counter').textContent = setReps;
                   badge.textContent = `REP #${setReps} COUNTED!`;
                 }
               } else {
-                badge.textContent = `PLANK READY (${Math.round(elbowAngle)}°) — Go down`;
+                badge.textContent = `READY (${Math.round(elbowAngle)}°) — Go down`;
               }
               pushupStage = 'up';
               topShoulderY = shoulder.y;
               topWristY = wrist.y;
-            } else if (elbowAngle <= 95 && pushupStage === 'up') {
-              const shoulderDropped = topShoulderY !== null && (shoulder.y - topShoulderY) >= 0.045;
-              const wristAnchored = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.08;
+            } else if (elbowAngle <= 100 && pushupStage === 'up') {
+              const shoulderDropped = topShoulderY !== null && (shoulder.y - topShoulderY) >= 0.035;
+              const wristAnchored = topWristY !== null && Math.abs(wrist.y - topWristY) <= 0.10;
 
               if (shoulderDropped && wristAnchored) {
                 pushupStage = 'down';
-                badge.textContent = `DOWN (${Math.round(elbowAngle)}°) — Push back up!`;
+                badge.textContent = `DOWN (${Math.round(elbowAngle)}°) — Push up!`;
               } else {
-                badge.textContent = 'Lower your chest closer to the floor';
+                badge.textContent = 'Drop your chest lower (keep hands planted)';
               }
             } else {
               badge.textContent = `${pushupStage.toUpperCase()} (${Math.round(elbowAngle)}°)`;
@@ -695,7 +680,6 @@
       await syncToApexYear('pushups', newTotal, done);
       showToast(done ? `Added ${repsToAdd} reps — Daily Push-Ups COMPLETE!` : `Added ${repsToAdd} reps to today's tally`);
     }
-
     // =========================================================================
     // 6. AI SCREENSHOT RUN VERIFICATION (Duplicate Hash + Trend Check)
     // =========================================================================
@@ -898,6 +882,23 @@
       const pCount = myLog.pushups || 0;
       document.getElementById('my-pushups-count').textContent = `${pCount} / ${doy}`;
       document.getElementById('my-pushups-bar').style.width = `${Math.min(100, (pCount / doy) * 100)}%`;
+      // Recommended sets breakdown based on remaining reps today
+      const remainingReps = Math.max(0, doy - pCount);
+      const planEl = document.getElementById('my-pushups-plan');
+      if (planEl) {
+        if (remainingReps === 0) {
+          planEl.textContent = 'Target crushed — all sets done for today!';
+        } else if (remainingReps <= 15) {
+          planEl.textContent = `Recommended: 1 set of ${remainingReps}`;
+        } else {
+          const perSet = remainingReps <= 40 ? 10 : remainingReps <= 100 ? 15 : remainingReps <= 200 ? 20 : 25;
+          const fullSets = Math.floor(remainingReps / perSet);
+          const leftover = remainingReps % perSet;
+          planEl.textContent = leftover === 0
+            ? `Recommended: ${fullSets} sets of ${perSet}`
+            : `Recommended: ${fullSets} sets of ${perSet} + 1 set of ${leftover}`;
+        }
+      }
       document.getElementById('card-my-pushups').className = `rounded-2xl p-4 space-y-3 border transition-all ${
         myLog.pushupsDone ? 'bg-emerald-950/25 border-emerald-500/50' : 'bg-zinc-900 border-zinc-800'
       }`;
